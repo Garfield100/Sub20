@@ -8,6 +8,7 @@ import {
   type Added, type Backend, type Bootstrap, type Capabilities, type Codec, type CompressRequest, type DropEvent, type EncodeOptions,
   type EncoderStatus, type HistoryEntry, type JobEvent, type JobResult, type Report, type Settings, type WatchStatus,
 } from "../types";
+import { DEFAULT_CQ } from "../cq";
 
 // Mediabunny and the encode path load with the first video, not the page.
 const media = () => import("./media");
@@ -26,7 +27,7 @@ const LITE: Capabilities = {
 };
 
 const OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, cq: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
+  targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
   container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null, maxHeight: null,
   maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -270,6 +271,8 @@ async function report(): Promise<Report> {
   const here = await codecsHere();
   const status = (codec: Codec): EncoderStatus => ({
     name: gpuName(codec), label: "Browser encoder", codec, family: "cpu", familyLabel: "This browser",
+    // Mediabunny gets the quantizer and falls back to bitrate if this browser refuses it.
+    supportsCq: true,
     state: here.includes(codec) ? "works" : "missing", detail: here.includes(codec) ? null : "This browser can't encode it", device: null,
   });
   return {

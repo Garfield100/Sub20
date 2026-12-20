@@ -40,6 +40,8 @@ export interface EncodeOptions {
   videoKbps: number | null;
   /** Optional CQ/CRF first attempt (0–51, lower is better); null keeps normal size fitting only. */
   cq: number | null;
+  /** Slider value retained while `cq` is null, so turning the attempt off does not forget it. */
+  cqValue: number;
   codec: Codec;
   encoder: string | null;
   audio: AudioChoice;
@@ -167,6 +169,8 @@ export interface EncoderStatus {
   codec: Codec;
   family: Family;
   familyLabel: string;
+  /** Whether the engine has a confirmed constant-quality mapping for this encoder. */
+  supportsCq: boolean;
   state: EncoderState;
   detail: string | null;
   device: string | null;

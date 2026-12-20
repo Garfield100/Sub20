@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import { app, backend, type Clip } from "../app.svelte";
   import { baseName, bitrate, clock, engineOf, megabytes, parseClock, plain, remaining, resolution, span, BIN, CODEC_LABEL } from "../format";
+  import { cqAttempt } from "../cq";
   import Icon from "./Icon.svelte";
   import Timeline from "./Timeline.svelte";
 
@@ -204,9 +205,8 @@
   const rate = $derived.by(() => {
     if (!clip.plan) return "";
     const normal = bitrate(clip.plan.videoKbps);
-    return app.options.cq != null && !app.options.videoKbps && !app.options.audioOnly
-      ? `CQ ${app.options.cq} first, ${normal} fallback`
-      : normal;
+    const cq = cqAttempt(app.options, app.report, new Set(app.settings?.disabledEncoders ?? []));
+    return cq !== null ? `CQ ${cq} first, ${normal} fallback` : normal;
   });
 
   const thumb = $derived(clip.thumbs[Math.floor(clip.thumbs.length / 2)] || null);

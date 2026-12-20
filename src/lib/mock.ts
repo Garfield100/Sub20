@@ -7,9 +7,10 @@ import type {
   JobResult, MediaInfo, Plan, Quality, Report, Settings, Trim,
 } from "./types";
 import { DESKTOP } from "./types";
+import { DEFAULT_CQ, demoSupportsCq } from "./cq";
 
 export const DEFAULT_OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, cq: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
+  targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
   tune: "hq", container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null,
   maxHeight: null, maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -223,7 +224,7 @@ const ENCODERS: EncoderStatus[] = (
     ["libaom-av1", "AV1, CPU (libaom)", "av1", "cpu", "CPU", "works"],
   ] as const
 ).map(([name, label, codec, family, familyLabel, state]) => ({
-  name, label, codec, family, familyLabel, state,
+  name, label, codec, family, familyLabel, state, supportsCq: demoSupportsCq(name),
   detail: state === "failed"
     ? name === "av1_nvenc" ? "This GPU does not support AV1 encoding (needs RTX 40 series or newer)." : "No Intel graphics device was found."
     : null,

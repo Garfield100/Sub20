@@ -10,6 +10,8 @@ pub type JobId = String;
 
 /// Largest value accepted for the shared constant-quality scale.
 pub const MAX_CQ: u32 = 51;
+/// Slider value used when a profile has no saved constant-quality value.
+pub const DEFAULT_CQ: u32 = 20;
 
 /// Keep only the part of the video between `start` and `end` (seconds).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -93,6 +95,9 @@ pub struct EncodeOptions {
     /// original size-targeted behavior; fixed-bitrate and audio-only jobs
     /// ignore this setting.
     pub cq: Option<u32>,
+    /// Slider value retained while `cq` is `None`, so switching the attempt
+    /// off does not forget the chosen quality. The engine reads `cq`, not this.
+    pub cq_value: u32,
     pub codec: Codec,
     /// A specific FFmpeg encoder. `None` picks the best one that works.
     pub encoder: Option<String>,
@@ -131,6 +136,7 @@ impl Default for EncodeOptions {
             target_mb: crate::settings::DEFAULT_TARGET_MB,
             video_kbps: None,
             cq: None,
+            cq_value: DEFAULT_CQ,
             codec: Codec::H264,
             encoder: None,
             // AAC: the default container is MP4, where Opus would be swapped out anyway.
@@ -370,6 +376,7 @@ mod tests {
         assert!(old.mix_audio, "a profile from before mixing gets it on");
         assert_eq!(old.audio, EncodeOptions::default().audio);
         assert_eq!(old.cq, None, "an old profile keeps the original size-targeted behavior");
+        assert_eq!(old.cq_value, DEFAULT_CQ, "an old profile gets the slider default");
     }
 
     #[test]

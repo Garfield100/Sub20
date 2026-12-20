@@ -193,6 +193,15 @@ fn tidy_options(options: &mut EncodeOptions) {
     options.min_auto_height = options.min_auto_height.clamp(144, 2160);
     options.video_kbps = options.video_kbps.filter(|k| k.is_finite() && *k > 0.0);
     options.cq = options.cq.filter(|quality| *quality <= MAX_CQ);
+    options.cq_value = options.cq_value.min(MAX_CQ);
+    if let Some(quality) = options.cq {
+        options.cq_value = quality;
+    }
+    // These modes ignore CQ. Park the attempt without losing its slider value,
+    // so clearing the mode later does not silently re-enable it.
+    if options.video_kbps.is_some() || options.audio_only {
+        options.cq = None;
+    }
     options.max_fps = options.max_fps.filter(|f| f.is_finite() && *f > 0.0);
     options.max_short_side = options.max_short_side.filter(|s| *s >= 16);
     options.max_width = options.max_width.filter(|w| *w >= 16);
@@ -372,6 +381,7 @@ mod tests {
         assert_eq!(settings.profiles.len(), 3);
         assert_eq!(settings.profiles[0].options.target_mb, DEFAULT_TARGET_MB);
         assert_eq!(settings.profiles[0].options.cq, None);
+        assert_eq!(settings.profiles[0].options.cq_value, crate::job::DEFAULT_CQ);
         // A named encoder decides the codec.
         assert_eq!(settings.profiles[0].options.codec, Codec::Hevc);
         assert_eq!(settings.watch.poll_seconds, 2);
@@ -391,6 +401,43 @@ mod tests {
         std::fs::write(&path, r#"{"lastOptions":{"targetMb":-3}}"#).unwrap();
         let last = SettingsStore::open(path).get().last_options.unwrap();
         assert_eq!(last.target_mb, DEFAULT_TARGET_MB);
+    }
+
+    #[test]
+    fn cq_slider_value_survives_disabling_and_legacy_profiles() {
+        let mut settings = Settings::default();
+        settings.profiles[0].options.cq = Some(28);
+        settings.tidy();
+        assert_eq!(settings.profiles[0].options.cq_value, 28);
+
+        settings.profiles[0].options.cq = None;
+        settings.tidy();
+        assert_eq!(settings.profiles[0].options.cq, None);
+        assert_eq!(settings.profiles[0].options.cq_value, 28);
+        let saved = serde_json::to_value(&settings.profiles[0].options).unwrap();
+        assert!(saved["cq"].is_null());
+        assert_eq!(saved["cqValue"], 28);
+
+        // A profile from before cqValue existed keeps its enabled value.
+        settings.profiles[0].options = serde_json::from_value(serde_json::json!({ "cq": 31 })).unwrap();
+        assert_eq!(settings.profiles[0].options.cq_value, crate::job::DEFAULT_CQ);
+        settings.tidy();
+        assert_eq!(settings.profiles[0].options.cq, Some(31));
+        assert_eq!(settings.profiles[0].options.cq_value, 31);
+    }
+
+    #[test]
+    fn fixed_bitrate_and_audio_only_park_cq_without_losing_its_value() {
+        for options in [
+            EncodeOptions { video_kbps: Some(2500.0), cq: Some(25), ..EncodeOptions::default() },
+            EncodeOptions { audio_only: true, cq: Some(25), ..EncodeOptions::default() },
+        ] {
+            let mut settings =
+                Settings { profiles: vec![Profile { name: "Everyday".into(), options }], ..Settings::default() };
+            settings.tidy();
+            assert_eq!(settings.profiles[0].options.cq, None);
+            assert_eq!(settings.profiles[0].options.cq_value, 25);
+        }
     }
 
     #[test]
