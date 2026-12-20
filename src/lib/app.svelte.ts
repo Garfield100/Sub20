@@ -464,7 +464,7 @@ class App {
   loadProfile(name: string) {
     const profile = this.settings?.profiles.find((p) => p.name === name);
     if (!profile) return;
-    this.options = { cq: null, ...structuredClone($state.snapshot(profile.options)) };
+    this.options = { ...structuredClone($state.snapshot(profile.options)), cq: profile.options.cq ?? null };
     this.profile = name;
   }
 
