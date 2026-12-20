@@ -1,0 +1,58 @@
+name: Unsigned share build
+
+# Full installers for direct sharing, with FFmpeg included. Runs only by hand
+# or for an explicit share-* tag, never for branch pushes or pull requests.
+# Deliberately no tauri.release.conf.json: no updater artifacts, signing key,
+# signatures, or latest.json. These builds do not provide auto-updates.
+# Windows may show SmartScreen because these installers are not code-signed.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["share-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unsigned-share
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, target: x86_64-pc-windows-msvc, slug: windows-x64, bundles: nsis }
+          - { name: Linux x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, slug: linux-x64, bundles: "appimage,deb,rpm" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf
+      - name: FFmpeg
+        run: node scripts/fetch-ffmpeg.mjs ${{ matrix.target }}
+      - name: Build unsigned installers with FFmpeg
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.bundled.conf.json
+      - name: Upload installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.slug }}-unsigned-full
+          path: target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
+          retention-days: 7
