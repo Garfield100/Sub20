@@ -494,8 +494,8 @@ impl Engine {
                 },
             );
         }
-        // A first try aims under the plan where the encoder is known to overshoot a size target.
-        // Two passes were never measured against the aim, so they keep the plan.
+        // A normal first try aims under the plan where the encoder is known to overshoot a size target.
+        // Two passes were never measured against the aim, so they keep the plan. CQ ignores this aim.
         let aim = |encoder: Encoder, video_kbps: u32| {
             if planned.target_bytes.is_some() && !command::uses_two_passes(encoder, &spec.options) {
                 plan::first_aim(encoder.name, video_kbps)
@@ -512,13 +512,29 @@ impl Engine {
         let mut attempts = 0u32;
         let mut size_retries = 0u32;
         let mut previous_size: Option<u64> = None;
-        let size = loop {
+        let mut cq_pending = spec.options.cq.filter(|_| planned.target_bytes.is_some() && !spec.options.audio_only);
+        let (size, result_cq) = loop {
             attempts += 1;
-            let passes: &[Pass] = if !spec.options.audio_only && command::uses_two_passes(encoder, &spec.options) {
-                &[Pass::First, Pass::Second]
-            } else {
-                &[Pass::Single]
-            };
+            let cq = cq_pending.filter(|_| command::supports_cq(encoder));
+            if cq_pending.is_some() && cq.is_none() {
+                self.log(
+                    id,
+                    format!("{} has no confirmed constant-quality mode; using normal size fitting.", encoder.name),
+                );
+                cq_pending = None;
+            }
+            if let Some(quality) = cq {
+                self.log(
+                    id,
+                    format!("Trying constant quality (CQ {quality}) first; normal size fitting is the fallback."),
+                );
+            }
+            let passes: &[Pass] =
+                if cq.is_none() && !spec.options.audio_only && command::uses_two_passes(encoder, &spec.options) {
+                    &[Pass::First, Pass::Second]
+                } else {
+                    &[Pass::Single]
+                };
             let mut failure = None;
             for (index, pass) in passes.iter().enumerate() {
                 let args = command::build(&EncodeArgs {
@@ -530,6 +546,7 @@ impl Engine {
                     encoder,
                     device: report.device(encoder.name),
                     video_kbps,
+                    cq,
                     hardware_decode,
                     pass: *pass,
                     tone_map,
@@ -553,6 +570,14 @@ impl Engine {
             if let Some(error) = failure {
                 attempts -= 1;
                 let _ = std::fs::remove_file(&partial);
+                if cq.is_some() {
+                    cq_pending = None;
+                    video_kbps = aim(encoder, plan.video_kbps);
+                    size_retries = 0;
+                    previous_size = None;
+                    self.log(id, format!("Constant-quality encoding failed ({error}). Trying normal size fitting."));
+                    continue;
+                }
                 if hardware_decode {
                     hardware_decode = false;
                     self.log(id, format!("Hardware decoding failed ({error}). Decoding on the CPU instead."));
@@ -586,14 +611,38 @@ impl Engine {
 
             let size = std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
             if size == 0 {
+                if cq.is_some() {
+                    cq_pending = None;
+                    video_kbps = aim(encoder, plan.video_kbps);
+                    size_retries = 0;
+                    previous_size = None;
+                    self.log(id, "Constant-quality encoding wrote no output. Trying normal size fitting.");
+                    continue;
+                }
                 return Err(Error::Encode("FFmpeg finished but wrote no output".into()));
             }
-            let Some(target) = plan.target_bytes else { break size };
+            let Some(target) = plan.target_bytes else {
+                break (size, cq.is_some());
+            };
             if size <= target || spec.options.audio_only {
-                break size;
+                break (size, cq.is_some());
             }
             let over_percent = (size as f64 / target as f64 - 1.0) * 100.0;
             let _ = std::fs::remove_file(&partial);
+            if cq.is_some() {
+                cq_pending = None;
+                video_kbps = aim(encoder, plan.video_kbps);
+                size_retries = 0;
+                previous_size = None;
+                self.log(
+                    id,
+                    format!(
+                        "Constant-quality result was {over_percent:.1}% over the limit. Trying normal size fitting."
+                    ),
+                );
+                sink.emit(JobEvent::Retry { id: id.to_string(), attempt: attempts, over_percent, video_kbps });
+                continue;
+            }
             let attempt = Attempt {
                 hardware: encoder.family.is_hardware(),
                 size_retries,
@@ -677,6 +726,14 @@ impl Engine {
             self.log(id, note.clone());
         }
         let output = placed.path;
+        // CQ has no requested bitrate to report; use the finished file's
+        // average, subtracting the planned audio rate. Container overhead is
+        // included, so this is an approximation rather than a probe result.
+        let result_video_kbps = if result_cq {
+            (size as f64 * 8.0 / 1000.0 / plan.duration.max(0.1) - f64::from(plan.audio_kbps)).max(0.0).round() as u32
+        } else {
+            video_kbps
+        };
 
         Ok(JobResult {
             output,
@@ -685,7 +742,7 @@ impl Engine {
             duration: plan.duration,
             width: plan.width,
             height: plan.height,
-            video_kbps,
+            video_kbps: result_video_kbps,
             audio_kbps: plan.audio_kbps,
             encoder: if spec.options.audio_only {
                 plan.audio.map(|a| a.encoder()).unwrap_or("aac").to_string()

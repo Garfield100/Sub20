@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import { app, backend, type Clip } from "../app.svelte";
   import { baseName, bitrate, clock, engineOf, megabytes, parseClock, plain, remaining, resolution, span, BIN, CODEC_LABEL } from "../format";
+  import { cqAttempt } from "../cq";
   import Icon from "./Icon.svelte";
   import Timeline from "./Timeline.svelte";
 
@@ -201,6 +202,13 @@
     rough: "Rough: trim it shorter or raise the size",
   } as const;
 
+  const rate = $derived.by(() => {
+    if (!clip.plan) return "";
+    const normal = bitrate(clip.plan.videoKbps);
+    const cq = cqAttempt(app.options, app.report, new Set(app.settings?.disabledEncoders ?? []));
+    return cq !== null ? `CQ ${cq} first, ${normal} fallback` : normal;
+  });
+
   const thumb = $derived(clip.thumbs[Math.floor(clip.thumbs.length / 2)] || null);
   const copyKey = navigator.platform.toLowerCase().includes("mac") ? "⌘C" : "Ctrl+C";
   // Where there is no clipboard for files (Sub20 Lite), the same button
@@ -241,7 +249,7 @@
     if (clip.plan) {
       const look = app.options.audioOnly
         ? `sound only, about ${megabytes(clip.plan.expectedBytes)}`
-        : `${resolution(clip.plan.width, clip.plan.height)}, ${CODEC_LABEL[app.options.codec]}, ${bitrate(clip.plan.videoKbps)}. ${LOOK[clip.plan.quality]}`;
+        : `${resolution(clip.plan.width, clip.plan.height)}, ${CODEC_LABEL[app.options.codec]}, ${rate}. ${LOOK[clip.plan.quality]}`;
       return settled(`${clip.status === "canceled" ? "Canceled. " : ""}${span(clip.kept)}${clip.trimmed ? ` of ${span(clip.duration)}` : ""}, ${look}.`);
     }
     return now("");
@@ -528,7 +536,7 @@
             <li>Sound only, about <b>{megabytes(clip.plan.expectedBytes)}</b></li>
           {:else}
             <li><b>{resolution(clip.plan.width, clip.plan.height)}</b></li>
-            <li class="muted">{CODEC_LABEL[app.options.codec]}, {bitrate(clip.plan.videoKbps)}</li>
+            <li class="muted">{CODEC_LABEL[app.options.codec]}, {rate}</li>
             <li class="verdict {clip.plan.quality}"><i aria-hidden="true"></i>{LOOK[clip.plan.quality]}</li>
           {/if}
         </ul>

@@ -684,6 +684,60 @@ async fn tiny_targets_are_retried_until_they_fit() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn constant_quality_miss_falls_back_to_normal_size_fitting() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("cq.mp4");
+    make_source(&b.tools, &input, 4, "854x480").await;
+    let options = EncodeOptions {
+        target_mb: 0.5,
+        encoder: Some("libx264".into()),
+        effort: Effort::P1,
+        cq: Some(0),
+        ..Default::default()
+    };
+    let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+    let result = done.await.unwrap().expect("the normal fallback should fit");
+    assert!(result.size_bytes <= MB / 2, "{} bytes is over 0.5 MB", result.size_bytes);
+    assert!(result.attempts >= 2, "the CQ miss was not followed by another encode");
+    let events = b.events.all();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Trying constant quality")
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Trying normal size fitting")
+    )));
+    assert!(events.iter().any(|event| matches!(event, JobEvent::Retry { id: event_id, .. } if event_id == &id)));
+    no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn constant_quality_fit_is_kept_without_a_retry() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("cq-fit.mp4");
+    make_source(&b.tools, &input, 2, "320x240").await;
+    let options = EncodeOptions {
+        target_mb: 1.0,
+        encoder: Some("libx264".into()),
+        effort: Effort::P1,
+        cq: Some(51),
+        ..Default::default()
+    };
+    let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+    let result = done.await.unwrap().expect("the CQ result should fit");
+    assert!(result.size_bytes <= MB, "{} bytes is over 1 MB", result.size_bytes);
+    assert_eq!(result.attempts, 1);
+    let events = b.events.all();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Trying constant quality")
+    )));
+    assert!(!events.iter().any(|event| matches!(event, JobEvent::Retry { id: event_id, .. } if event_id == &id)));
+    no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn audio_only_and_muted() {
     let Some(b) = bench().await else { return };
     let input = b.root.join("talk.mp4");

@@ -32,6 +32,14 @@ account, no upload and no ads.
   is encoded again at a lower bitrate (up to two more times) until it fits.
   If a GPU encoder still can't get under, the CPU encoder takes over. A file
   over the limit is never saved; you get a message saying what to change.
+- **Constant quality first, optionally.** Enable **Options → More → Constant
+  quality** and use its slider to choose a CQ/CRF value from 0 to 51 (lower is
+  better; 20 is the default) to try one quality-based encode before the
+  bitrate planner. A result that fits is kept, even when it is much smaller
+  than the limit. An over-limit result is discarded and the normal
+  size-fitting behavior above takes over, with its full retry budget; a miss
+  therefore costs an extra encode. It is off by default; leave it off for the
+  original bitrate-first behavior. Fixed-bitrate and sound-only jobs ignore it.
 - **Trim before compressing.** Step through the videos; each has a filmstrip
   timeline with a left and a right handle. Only the part between them is
   compressed, and the bitrate budget is spent on that part alone.
@@ -58,7 +66,8 @@ account, no upload and no ads.
 - **Keeps your microphone.** OBS and the NVIDIA app can record the game and
   the mic on separate tracks; every track is mixed into the result.
 - **Options**: resolution, frame-rate cap, Opus/AAC/no sound, speed against
-  quality, MP4 or MKV, fixed bitrate, sound only, saved profiles.
+  quality, MP4 or MKV, fixed bitrate, optional constant quality, sound only,
+  saved profiles.
 - **HDR in ordinary colour.** HDR clips from phones and games are converted,
   so they don't come out grey.
 - **Watch a folder**: each new clip joins the list, ready to trim, or is
@@ -69,6 +78,12 @@ account, no upload and no ads.
   during a game. Clips it compresses run at a lower priority than what you
   are doing.
 - **History** of what was compressed and what it shrank to.
+
+Desktop CQ mappings currently cover x264, x265, SVT-AV1, AOM-AV1, NVENC, and
+H.264/HEVC VAAPI. Other desktop encoders use the normal path directly rather
+than guessing at unsupported flags. Lite passes the quantizer to Mediabunny
+with a bitrate compatibility fallback; browser support varies. In both cases,
+the finished file is measured and an over-limit result is never saved.
 
 ## Install
 
@@ -238,9 +253,9 @@ cargo test --workspace
 
 Unit tests cover the planner, command builder, probe parser, settings, history
 and folder scan. `crates/core/tests/e2e.rs` runs real FFmpeg encodes: fitting a
-target, trimming, HEVC, AV1, two-pass, the over-the-limit retry, cancel,
-CPU fallback, queue order, and the folder watch. Those are skipped when FFmpeg
-is not installed.
+target, trimming, HEVC, AV1, two-pass, the over-the-limit retry, CQ fallback,
+cancel, CPU fallback, queue order, and the folder watch. Those are skipped when
+FFmpeg is not installed.
 
 ## Design choices
 
@@ -251,8 +266,10 @@ is not installed.
   like 9.7 MB that leave room. 1 MB is 1024 × 1024 bytes, the unit
   Discord's documentation gives its limit in.
 - **"Best" effort keeps the limit.** The top setting uses the slowest preset
-  and, on x264 and x265, two passes, and still aims at the size. It never
-  switches to a constant-quality mode that would ignore it.
+  and, on x264 and x265, two passes for the normal size-targeted encode. An
+  optional CQ attempt is single-pass and is measured like every other result:
+  if it misses, the normal path (including two-pass Max) takes over. CQ never
+  bypasses the size check.
 - **Audio gives way on tight budgets.** If the sound would take more than a
   third of the bitrate, it is lowered; if the limit is impossible for the
   length, the app says so instead of producing a file over the limit.

@@ -116,6 +116,7 @@ mod tests {
             codec: Codec::H264,
             family: Family::Cpu,
             family_label: "CPU".into(),
+            supports_cq: crate::encoders::find(name).is_some_and(crate::command::supports_cq),
             state,
             detail: detail.map(Into::into),
             device: None,

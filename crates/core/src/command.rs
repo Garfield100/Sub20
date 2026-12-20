@@ -31,6 +31,9 @@ pub struct EncodeArgs<'a> {
     /// Video bitrate for this attempt. Starts at the plan's and drops when a
     /// result comes out too big.
     pub video_kbps: u32,
+    /// Constant-quality value for this attempt. `None` uses bitrate rate
+    /// control; the engine sets this only for the first CQ attempt.
+    pub cq: Option<u32>,
     pub hardware_decode: bool,
     pub pass: Pass,
     /// Turn an HDR source into ordinary colour (SDR). Set when the source is
@@ -63,7 +66,8 @@ impl Args {
     }
 }
 
-/// True when this encoder runs a second pass at [`Effort::Max`].
+/// True when the normal bitrate path runs a second pass at [`Effort::Max`].
+/// The engine bypasses this for its optional single-pass CQ first attempt.
 pub fn uses_two_passes(encoder: Encoder, options: &EncodeOptions) -> bool {
     options.effort == Effort::Max && options.video_kbps.is_none() && matches!(encoder.name, "libx264" | "libx265")
 }
@@ -194,10 +198,50 @@ fn effort_flags(encoder: Encoder, options: &EncodeOptions) -> Vec<String> {
     }
 }
 
+/// Whether this encoder has a confirmed constant-quality mapping. Encoders
+/// without one stay on the normal bitrate path rather than guessing flags.
+pub fn supports_cq(encoder: Encoder) -> bool {
+    matches!(
+        encoder.name,
+        "libx264"
+            | "libx265"
+            | "libsvtav1"
+            | "libaom-av1"
+            | "h264_nvenc"
+            | "hevc_nvenc"
+            | "av1_nvenc"
+            | "h264_vaapi"
+            | "hevc_vaapi"
+    )
+}
+
+/// Constant-quality flags for an encoder, or `None` when it has no confirmed
+/// mapping. The shared 0–51 scale is a valid subset of each supported
+/// encoder's native quality range.
+fn cq_flags(encoder: Encoder, quality: u32) -> Option<Vec<String>> {
+    let s = |value: &str| value.to_string();
+    let flags = match encoder.name {
+        "libx264" | "libx265" => vec![s("-crf"), quality.to_string()],
+        "libsvtav1" | "libaom-av1" => vec![s("-crf"), quality.to_string(), s("-b:v"), s("0")],
+        "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" => {
+            vec![s("-rc"), s("vbr"), s("-cq"), quality.to_string(), s("-b:v"), s("0")]
+        }
+        "h264_vaapi" | "hevc_vaapi" => vec![s("-rc_mode"), s("CQP"), s("-qp"), quality.to_string()],
+        _ => return None,
+    };
+    Some(flags)
+}
+
 /// Average bitrate with a 1.2× peak and a two-second buffer. SVT-AV1 does not
 /// accept a peak without CRF, so it gets the average alone, held to it from
-/// below by [`SVT_AV1_UNDERSHOOT`].
-fn rate_flags(encoder: Encoder, kbps: u32) -> Vec<String> {
+/// below by [`SVT_AV1_UNDERSHOOT`]. When `cq` is set and supported, these
+/// bitrate flags are replaced by the encoder's constant-quality flags.
+fn rate_flags(encoder: Encoder, kbps: u32, cq: Option<u32>) -> Vec<String> {
+    if let Some(quality) = cq {
+        if let Some(flags) = cq_flags(encoder, quality) {
+            return flags;
+        }
+    }
     let mut flags = vec!["-b:v".to_string(), format!("{kbps}k")];
     if encoder.name == "libsvtav1" {
         flags.extend(["-svtav1-params".to_string(), format!("undershoot-pct={SVT_AV1_UNDERSHOOT}")]);
@@ -335,7 +379,7 @@ pub fn build(args: &EncodeArgs) -> Vec<OsString> {
         // Say what the picture now is, so players don't treat it as HDR.
         a.extend(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
     }
-    a.extend(rate_flags(args.encoder, args.video_kbps));
+    a.extend(rate_flags(args.encoder, args.video_kbps, args.cq));
     a.push("-g").push(keyframe_interval(args).to_string());
     a.extend(effort_flags(args.encoder, args.options));
 
@@ -445,6 +489,7 @@ mod tests {
             encoder: find(encoder).unwrap(),
             device: Some("/dev/dri/renderD129"),
             video_kbps: p.video_kbps,
+            cq: options.cq,
             hardware_decode: options.hardware_decode,
             pass,
             tone_map: info.hdr.is_some(),
@@ -510,6 +555,35 @@ mod tests {
         assert!(cmd.contains("-preset 8"), "{cmd}");
         assert!(cmd.contains("-c:a libopus"), "{cmd}");
         assert!(!cmd.contains("movflags"), "{cmd}");
+    }
+
+    #[test]
+    fn constant_quality_uses_the_encoders_own_rate_control() {
+        let options = EncodeOptions { cq: Some(23), ..Default::default() };
+        let x264 = render(&source(), None, &options, "libx264", Pass::Single);
+        assert!(x264.contains(" -crf 23 "), "{x264}");
+        assert!(!x264.contains(" -b:v ") && !x264.contains(" -maxrate "), "{x264}");
+
+        let options = EncodeOptions { codec: Codec::Hevc, cq: Some(23), ..Default::default() };
+        let x265 = render(&source(), None, &options, "libx265", Pass::Single);
+        assert!(x265.contains(" -crf 23 "), "{x265}");
+        assert!(!x265.contains(" -b:v "), "{x265}");
+
+        let options = EncodeOptions { cq: Some(23), ..Default::default() };
+        let nvenc = render(&source(), None, &options, "h264_nvenc", Pass::Single);
+        assert!(nvenc.contains(" -rc vbr -cq 23 -b:v 0 "), "{nvenc}");
+        let vaapi = render(&source(), None, &options, "h264_vaapi", Pass::Single);
+        assert!(vaapi.contains(" -rc_mode CQP -qp 23 "), "{vaapi}");
+
+        let options =
+            EncodeOptions { codec: Codec::Av1, container: Container::Mkv, cq: Some(35), ..Default::default() };
+        let svt = render(&source(), None, &options, "libsvtav1", Pass::Single);
+        assert!(svt.contains(" -crf 35 -b:v 0 "), "{svt}");
+        assert!(!svt.contains("undershoot-pct"), "{svt}");
+
+        assert!(supports_cq(find("libx264").unwrap()));
+        assert!(!supports_cq(find("h264_qsv").unwrap()));
+        assert!(!supports_cq(find("av1_vaapi").unwrap()));
     }
 
     #[cfg(target_os = "linux")]

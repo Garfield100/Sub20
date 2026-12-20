@@ -1,7 +1,7 @@
 // Sub20 Lite's encode path: trim, scale and encode a video in the browser
-// with WebCodecs (through Mediabunny), then measure the result and encode
-// again at a lower bitrate if it landed over the limit, the same rule as the
-// desktop engine. Nothing leaves the machine.
+// with WebCodecs (through Mediabunny). An optional quantizer attempt comes
+// first; an over-limit result falls back to the same lower-bitrate retries as
+// the desktop engine. Nothing leaves the machine.
 
 import {
   ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, Quality, StreamTarget, canEncodeAudio,
@@ -16,6 +16,8 @@ import { loadPlanner } from "./planner";
 
 export interface FitSettings {
   bitrateMode: "variable" | "constant";
+  /** Optional CQ/CRF first attempt; bitrate remains the compatibility fallback. */
+  quantizer?: number;
   hardware: "no-preference" | "prefer-hardware" | "prefer-software";
   /** Mix every sound track into one (`mix.ts`); off keeps the first. */
   mixAudio: boolean;
@@ -138,12 +140,15 @@ export async function fit(
   // Large results go to disk, so a 1 GB limit doesn't hold a 1 GB file in memory.
   const folder = (plan.targetBytes ?? plan.expectedBytes) >= DISK_FROM_BYTES ? await resultsFolder() : null;
   const encoding = { ...settings, hardware };
+  const quantizer = plan.targetBytes === null ? undefined : settings.quantizer;
   const tried = await tryToFit({
     videoKbps: plan.videoKbps,
+    quantizer,
     target,
     duration: plan.duration,
     planner,
-    encode: (n, videoKbps) => encode(file, source, plan, fps, videoKbps, audio, encoding, folder, (f) => onProgress?.(n, f), signal),
+    encode: (n, videoKbps, quantizer) =>
+      encode(file, source, plan, fps, videoKbps, quantizer, audio, encoding, folder, (f) => onProgress?.(n, f), signal),
     onRetry,
     signal,
   });
@@ -168,6 +173,7 @@ async function encode(
   plan: Plan,
   fps: number,
   videoKbps: number,
+  quantizer: number | undefined,
   audio: AudioCodec | null,
   settings: FitSettings,
   folder: FileSystemDirectoryHandle | null,
@@ -208,7 +214,11 @@ async function encode(
         // Always set: without it the encoder is told no frame rate, assumes
         // about 30, and a 60 fps clip comes out near twice the size.
         frameRate: fps,
-        quality: new Quality({ bitrate: videoKbps * 1000, bitrateMode: settings.bitrateMode }),
+        quality: new Quality(
+          quantizer === undefined
+            ? { bitrate: videoKbps * 1000, bitrateMode: settings.bitrateMode }
+            : { quantizer, bitrate: videoKbps * 1000, bitrateMode: settings.bitrateMode },
+        ),
         hardwareAcceleration: settings.hardware,
         ...colour,
       },
