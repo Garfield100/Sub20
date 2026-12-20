@@ -155,7 +155,8 @@ jobs:
       - run: npm run build:web
       - run: node scripts/check-bundles.mjs
 
-  # A PR-only test installer, using the default lean config (system FFmpeg).
+  # A PR-only release installer, using the default lean config (system FFmpeg).
+  # Release mode applies main.rs's Windows subsystem guard, so no console opens.
   windows-lean-installer:
     name: Windows x64 lean installer
     if: github.event_name == 'pull_request'
@@ -172,10 +173,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build lean NSIS installer
-        run: npx tauri build --debug --target x86_64-pc-windows-msvc --bundles nsis
+        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
       - name: Upload lean installer
         uses: actions/upload-artifact@v7
         with:
-          name: windows-x64-lean-debug
-          path: target/x86_64-pc-windows-msvc/debug/bundle/nsis/*-setup.exe
+          name: windows-x64-lean-release
+          path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           retention-days: 7

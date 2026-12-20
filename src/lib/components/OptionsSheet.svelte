@@ -66,10 +66,25 @@
     return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : null;
   };
 
-  const cqNumber = (text: string): number | null => {
-    const value = Number(text);
-    return text.trim() !== "" && Number.isInteger(value) && value >= 0 && value <= 51 ? value : null;
-  };
+  const DEFAULT_CQ = 20;
+  let cqDraft = $state<number | null>(null);
+  const cqValue = $derived(o.cq ?? cqDraft ?? DEFAULT_CQ);
+  const cqEnabled = $derived(o.cq !== null);
+  const cqUnavailable = $derived(!!o.videoKbps || o.audioOnly);
+
+  function setCqEnabled(enabled: boolean) {
+    if (enabled) o.cq = cqValue;
+    else {
+      cqDraft = cqValue;
+      o.cq = null;
+    }
+  }
+
+  function setCqValue(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 51) return;
+    cqDraft = value;
+    if (o.cq !== null) o.cq = value;
+  }
 
   async function saveProfile() {
     const name = profileName.trim();
@@ -286,13 +301,26 @@
       </div>
 
       <div class="row">
-        <label for="opt-cq">Constant quality</label>
+        <span class="label">Constant quality</span>
         <div>
-          <div class="suffix">
-            <input id="opt-cq" class="field" inputmode="numeric" placeholder="Off" value={o.cq ?? ""} disabled={!!o.videoKbps || o.audioOnly} onchange={(event) => (o.cq = cqNumber(event.currentTarget.value))} />
-            <span>CQ</span>
+          <Toggle checked={cqEnabled} disabled={cqUnavailable} onchange={setCqEnabled}>
+            Enable constant quality first
+          </Toggle>
+          <div class="cq-slider">
+            <input
+              id="opt-cq"
+              type="range"
+              min="0"
+              max="51"
+              step="1"
+              value={cqValue}
+              disabled={cqUnavailable || !cqEnabled}
+              aria-label="Constant quality value"
+              oninput={(event) => setCqValue(Number(event.currentTarget.value))}
+            />
+            <output for="opt-cq">CQ {cqValue}</output>
           </div>
-          <p class="note">Try CQ/CRF 0–51 first (lower is better). If the result is over the size limit, normal size fitting takes over. Fixed bitrate and sound-only jobs ignore this.</p>
+          <p class="note">Off by default; 20 is the default value. Lower CQ/CRF values mean better quality (0–51). If the result is over the size limit, normal size fitting takes over. Fixed bitrate and sound-only jobs ignore this.</p>
         </div>
       </div>
 
@@ -453,6 +481,24 @@
     height: 22px;
     margin: 6px 0 0;
     accent-color: var(--trim);
+  }
+
+  .cq-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .cq-slider input[type="range"] {
+    margin: 0;
+  }
+
+  .cq-slider output {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   details {

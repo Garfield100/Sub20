@@ -32,14 +32,14 @@ account, no upload and no ads.
   is encoded again at a lower bitrate (up to two more times) until it fits.
   If a GPU encoder still can't get under, the CPU encoder takes over. A file
   over the limit is never saved; you get a message saying what to change.
-- **Constant quality first, optionally.** Set **Options → More → Constant
-  quality** to a CQ/CRF value from 0 to 51 (lower is better) to try one
-  quality-based encode before the bitrate planner. A result that fits is kept,
-  even when it is much smaller than the limit. An over-limit result is
-  discarded and the normal size-fitting behavior above takes over, with its
-  full retry budget; a miss therefore costs an extra encode. It is off by
-  default; leave it off for the original bitrate-first behavior. Fixed-bitrate
-  and sound-only jobs ignore it.
+- **Constant quality first, optionally.** Enable **Options → More → Constant
+  quality** and use its slider to choose a CQ/CRF value from 0 to 51 (lower is
+  better; 20 is the default) to try one quality-based encode before the
+  bitrate planner. A result that fits is kept, even when it is much smaller
+  than the limit. An over-limit result is discarded and the normal
+  size-fitting behavior above takes over, with its full retry budget; a miss
+  therefore costs an extra encode. It is off by default; leave it off for the
+  original bitrate-first behavior. Fixed-bitrate and sound-only jobs ignore it.
 - **Trim before compressing.** Step through the videos; each has a filmstrip
   timeline with a left and a right handle. Only the part between them is
   compressed, and the bitrate budget is spent on that part alone.
