@@ -6,8 +6,14 @@ What changed in each release. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
 ### Added
 
+- Optional constant-quality first encoding on desktop and Lite. Enable it in
+  Options and choose a CQ/CRF value from 0 to 51; an over-limit result falls
+  back to normal size fitting with its full retry budget. It is off by default,
+  and the chosen slider value is kept while it is off.
 - Tests for formatting, parsing and rounding the times shown next to clips.
 
 ### Changed
@@ -240,7 +246,8 @@ The first version, before any public release.
 - Folder watch, history, saved profiles, the FFmpeg log for each job.
 - A title bar drawn by the app on Windows.
 
-[Unreleased]: https://github.com/Y4dd/Sub20/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/Garfield100/Sub20/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Garfield100/Sub20/releases/tag/v0.10.0
 [0.9.6]: https://github.com/Y4dd/Sub20/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/Y4dd/Sub20/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/Y4dd/Sub20/compare/v0.9.3...v0.9.4

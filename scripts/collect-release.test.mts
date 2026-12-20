@@ -111,6 +111,7 @@ describe('collect-release', () => {
     for (const row of rustTable()) {
       const entry = latest.platforms[row.key]
       assert.ok(entry, `lib.rs expects ${row.key}, which latest.json lacks`)
+      assert.ok(entry.url.startsWith('https://github.com/Garfield100/Sub20/releases/download/v9.9.9/'), `${row.key} points outside the fork`)
       assert.equal(kind(row.key), row.package ?? (row.os === 'windows' ? 'nsis' : 'appimage'), row.key)
       assert.equal(entry.url.includes('without-FFmpeg'), !row.bundled, `${row.key} points at the wrong build`)
       assert.match(entry.signature, /^signature of (full|lean) /)
@@ -121,7 +122,7 @@ describe('collect-release', () => {
     const table = notes.split('\n').filter((line) => line.startsWith('| ') && !line.startsWith('| ---'))
     assert.equal(table.length, 1 + 4, 'a header and one row per kind of download')
     for (const file of collected) {
-      const links = notes.split(`/releases/download/v9.9.9/${file})`).length - 1
+      const links = notes.split(`https://github.com/Garfield100/Sub20/releases/download/v9.9.9/${file})`).length - 1
       assert.equal(links, 1, `${file} is linked ${links} times`)
     }
   })

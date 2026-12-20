@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sub20",
-  "version": "0.9.6",
+  "version": "0.10.0",
   "identifier": "io.github.y4dd.sub20",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -44,7 +44,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5RjYyOURDNjQyRUUwNUUKUldSZTRDNWszQ24yU1V6bUE4dkhCZ1EwUk5naW1ncE5WeEhjWkg1QUhsRzE0T0tiRFVvNXRCRGoK",
       "endpoints": [
-        "https://github.com/Y4dd/Sub20/releases/latest/download/latest.json"
+        "https://github.com/Garfield100/Sub20/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

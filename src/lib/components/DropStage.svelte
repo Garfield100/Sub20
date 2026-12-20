@@ -41,7 +41,7 @@
       <h1>This browser can't do it</h1>
       <p>{app.ffmpeg.version}</p>
       <p class="choices">
-        <a class="link" href="https://github.com/Y4dd/Sub20/releases/latest">Get the desktop app</a>
+        <a class="link" href="https://github.com/Garfield100/Sub20/releases/latest">Get the desktop app</a>
       </p>
     </div>
   {:else if !app.ffmpeg.found}

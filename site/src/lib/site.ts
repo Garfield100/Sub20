@@ -1,6 +1,6 @@
 // Facts the pages share, so each is written once.
 
-export const REPO = "Y4dd/Sub20";
+export const REPO = "Garfield100/Sub20";
 export const GITHUB = `https://github.com/${REPO}`;
 export const RELEASES = `${GITHUB}/releases`;
 

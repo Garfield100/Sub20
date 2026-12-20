@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO = "Y4dd/Sub20";
+const REPO = "Garfield100/Sub20";
 
 // The rows of the download table in the release notes: the file of each build
 // that a person on that system opens. The rest (.sig) are for

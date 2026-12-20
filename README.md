@@ -6,7 +6,7 @@ Trim a video and compress it under Discord's file size limit: 20 MB on a
 free account, or 50 MB, 100 MB and 1 GB. Free and open source, for Windows
 and Linux.
 
-**[Download Sub20](https://github.com/Y4dd/Sub20/releases/latest)** ·
+**[Download Sub20](https://github.com/Garfield100/Sub20/releases/latest)** ·
 [Website](https://y4dd.github.io/Sub20/) ·
 [Guides](https://y4dd.github.io/Sub20/guides/) ·
 [Which file do I need?](#install)
@@ -87,7 +87,7 @@ the finished file is measured and an over-limit result is never saved.
 
 ## Install
 
-Download from the [Releases](https://github.com/Y4dd/Sub20/releases) page.
+Download from the [Releases](https://github.com/Garfield100/Sub20/releases) page.
 Each release has two kinds, and its notes open with a table of the files:
 
 | Your system | Sub20 (most people) | Sub20 without FFmpeg |
