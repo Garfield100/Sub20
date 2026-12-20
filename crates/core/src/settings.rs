@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::encoders::Codec;
 use crate::error::{Error, IoContext, Result};
-use crate::job::{AudioChoice, Container, Effort, EncodeOptions};
+use crate::job::{AudioChoice, Container, Effort, EncodeOptions, MAX_CQ};
 
 /// A named set of options.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,6 +192,7 @@ fn tidy_options(options: &mut EncodeOptions) {
     options.audio_kbps = options.audio_kbps.clamp(16, 512);
     options.min_auto_height = options.min_auto_height.clamp(144, 2160);
     options.video_kbps = options.video_kbps.filter(|k| k.is_finite() && *k > 0.0);
+    options.cq = options.cq.filter(|quality| *quality <= MAX_CQ);
     options.max_fps = options.max_fps.filter(|f| f.is_finite() && *f > 0.0);
     options.max_short_side = options.max_short_side.filter(|s| *s >= 16);
     options.max_width = options.max_width.filter(|w| *w >= 16);
@@ -359,6 +360,7 @@ mod tests {
             ..Settings::default()
         };
         settings.profiles[0].options.target_mb = -3.0;
+        settings.profiles[0].options.cq = Some(MAX_CQ + 1);
         settings.profiles[0].options.encoder = Some("hevc_nvenc".into());
         settings.profiles.push(Profile { name: "Everyday".into(), options: EncodeOptions::default() });
         settings.watch.poll_seconds = 0;
@@ -369,6 +371,7 @@ mod tests {
         assert_eq!(settings.parallel_jobs, 8);
         assert_eq!(settings.profiles.len(), 3);
         assert_eq!(settings.profiles[0].options.target_mb, DEFAULT_TARGET_MB);
+        assert_eq!(settings.profiles[0].options.cq, None);
         // A named encoder decides the codec.
         assert_eq!(settings.profiles[0].options.codec, Codec::Hevc);
         assert_eq!(settings.watch.poll_seconds, 2);

@@ -38,6 +38,8 @@ export interface Trim {
 export interface EncodeOptions {
   targetMb: number;
   videoKbps: number | null;
+  /** Optional CQ/CRF first attempt (0–51, lower is better); null keeps normal size fitting only. */
+  cq: number | null;
   codec: Codec;
   encoder: string | null;
   audio: AudioChoice;

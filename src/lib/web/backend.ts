@@ -26,7 +26,7 @@ const LITE: Capabilities = {
 };
 
 const OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
+  targetMb: 20, videoKbps: null, cq: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
   container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null, maxHeight: null,
   maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -173,7 +173,14 @@ async function run(job: Job) {
     const plan = planner.plan(source, request.trim, options, await gpuMostShortSide(source, outputFps(source, options), codec));
     emit({ type: "progress", id, phase: "analyzing", percent: 0, speed: null, etaSeconds: null, outBytes: 0 });
     let started = false;
-    const settings = { bitrateMode: "constant", hardware: "no-preference", mixAudio: request.options.mixAudio, toneMap: true, codec } as const;
+    const settings = {
+      bitrateMode: "constant",
+      quantizer: request.options.cq ?? undefined,
+      hardware: "no-preference",
+      mixAudio: request.options.mixAudio,
+      toneMap: true,
+      codec,
+    } as const;
     const fitted = await fit(file, source, plan, settings, {
       signal: job.stop.signal,
       onProgress: (_attempt, fraction) => {
@@ -192,9 +199,12 @@ async function run(job: Job) {
     const output = `result-${id}/${name}`;
     results.keep(output, fitted.blob, fitted.drop);
     const last = fitted.attempts[fitted.attempts.length - 1];
+    const videoKbps = last.quantizer === undefined
+      ? last.videoKbps
+      : Math.max(0, Math.round((fitted.blob.size * 8) / 1000 / fitted.plan.duration - (fitted.audio ? plan.audioKbps : 0)));
     const result: JobResult = {
       output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration,
-      width: fitted.plan.width, height: fitted.plan.height, videoKbps: last.videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
+      width: fitted.plan.width, height: fitted.plan.height, videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
       encoder: fitted.hardware ? gpuName(codec) : cpuName(codec), hardware: fitted.hardware, fellBackFrom: null, attempts: fitted.attempts.length,
       elapsedSeconds: (performance.now() - began) / 1000, targetMb: request.options.targetMb, replacedOriginal: false,
     };

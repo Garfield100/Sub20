@@ -39,7 +39,7 @@
     "A little slower, a little sharper.",
     "Slower and sharper.",
     "Slow. Noticeably better on busy footage.",
-    "Slowest. On the CPU it studies the whole video first, then encodes it.",
+    "Slowest. Normal size fitting studies the whole video first on the CPU, then encodes it.",
   ];
 
   type Res = "auto" | "original" | 1080 | 720 | 480 | "custom";
@@ -64,6 +64,11 @@
   const number = (text: string): number | null => {
     const value = Number(text);
     return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : null;
+  };
+
+  const cqNumber = (text: string): number | null => {
+    const value = Number(text);
+    return text.trim() !== "" && Number.isInteger(value) && value >= 0 && value <= 51 ? value : null;
   };
 
   async function saveProfile() {
@@ -277,6 +282,17 @@
             <span>kbps</span>
           </div>
           <p class="note">Encodes the picture at this bitrate and ignores the size limit.</p>
+        </div>
+      </div>
+
+      <div class="row">
+        <label for="opt-cq">Constant quality</label>
+        <div>
+          <div class="suffix">
+            <input id="opt-cq" class="field" inputmode="numeric" placeholder="Off" value={o.cq ?? ""} disabled={!!o.videoKbps || o.audioOnly} onchange={(event) => (o.cq = cqNumber(event.currentTarget.value))} />
+            <span>CQ</span>
+          </div>
+          <p class="note">Try CQ/CRF 0–51 first (lower is better). If the result is over the size limit, normal size fitting takes over. Fixed bitrate and sound-only jobs ignore this.</p>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import type {
 import { DESKTOP } from "./types";
 
 export const DEFAULT_OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
+  targetMb: 20, videoKbps: null, cq: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
   tune: "hq", container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null,
   maxHeight: null, maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -155,6 +155,9 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   const notes: string[] = [];
   // A fixed bitrate ignores the size: no step-down for the sound, no refusal.
   const fixed = options.videoKbps && options.videoKbps > 0 ? options.videoKbps : null;
+  if (!fixed && options.cq != null && (!Number.isInteger(options.cq) || options.cq < 0 || options.cq > 51)) {
+    throw "constant quality must be between 0 and 51";
+  }
   if (!fixed && audioKbps > total * 0.34) {
     // Opus in MP4 becomes AAC, whose floor is higher.
     const floor = options.audio === "opus" && options.container !== "mp4" ? 24 : 48;

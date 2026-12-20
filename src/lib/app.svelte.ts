@@ -148,7 +148,7 @@ function watchedJob(job: ShellWatchedJob): WatchedJob {
 const WATCH_POLL_MS = 4000;
 
 const FALLBACK_OPTIONS: EncodeOptions = {
-  targetMb: 10, videoKbps: null, codec: "h264", encoder: null, audio: "opus", audioKbps: 128, effort: "p4",
+  targetMb: 10, videoKbps: null, cq: null, codec: "h264", encoder: null, audio: "opus", audioKbps: 128, effort: "p4",
   tune: "hq", container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null,
   maxHeight: null, maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -464,7 +464,7 @@ class App {
   loadProfile(name: string) {
     const profile = this.settings?.profiles.find((p) => p.name === name);
     if (!profile) return;
-    this.options = structuredClone($state.snapshot(profile.options));
+    this.options = { cq: null, ...structuredClone($state.snapshot(profile.options)) };
     this.profile = name;
   }
 
