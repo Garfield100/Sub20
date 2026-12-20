@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5RjYyOURDNjQyRUUwNUUKUldSZTRDNWszQ24yU1V6bUE4dkhCZ1EwUk5naW1ncE5WeEhjWkg1QUhsRzE0T0tiRFVvNXRCRGoK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwRjMxOEVBRjQ5MjgzQkMKUldTOGc1TDA2aGp6WUlsbnBJODV6dGxvTEswMjZWVHQ5ZTRldkFja09pTlJjRXRQYzlibTN6VmsK",
       "endpoints": [
         "https://github.com/Garfield100/Sub20/releases/latest/download/latest.json"
       ],
