@@ -6,49 +6,91 @@ What changed in each release. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- Tests for formatting, parsing and rounding the times shown next to clips.
-
-### Changed
-
-- The size preset named Server boost is 100 MB, the most a boosted server
-  takes, in place of 500 MB, which no server takes. A list you edited
-  yourself is kept.
-- AV1 compressed on the processor (SVT-AV1) uses more of the size you
-  pick. Some clips, among them 2560×1600 recordings, came out at 60 to 70%
-  of the size and now come out at about 90%.
-- The trim controls now have tests for the same keyframe boundaries as the
-  Rust engine.
+## [0.9.7] - 2026-12-21
 
 ### Fixed
 
-- A result no longer carries what its source says about itself: where it was
-  filmed, its title, its track names and its chapters. Results made with
-  earlier versions may still say where a clip was filmed; compressing it
-  again, or cutting the result, removes it. Sub20 Lite had the same fault.
-- Show log and Copy diagnostics no longer include those details either. A log
-  you pasted from an earlier version may say where the clip was filmed.
+- **A result no longer says where its video was filmed.** Sub20 used to copy
+  that from the original when it was there, along with the title, the track
+  names and the chapters. Results made with 0.9.6 or earlier may still say
+  it, including ones you have already sent. To get a file without it,
+  compress the original again, or add the old result to Sub20 and compress
+  that. Sub20 Lite had the same fault.
+- Show log and Copy diagnostics leave those details out too. A log or
+  diagnostics you pasted from an earlier version may still have them.
+- **Originals deleted by the folder watch** (with "Delete them once the
+  result is saved") go to the Recycle Bin or trash. They used to be deleted
+  for good.
+- A video with a sound track Sub20 can't read, such as the spatial one
+  newer iPhones are reported to add, is compressed with the tracks it can
+  read instead of failing. If there are none, it is saved without sound and
+  the finished clip says so. Sub20 Lite too.
+- A finished video is no longer lost when an antivirus or another program
+  holds the file for a moment as it is saved: Sub20 tries again for about
+  five seconds. Settings, history and the list of clips are saved the same
+  way.
+- Two videos finished at the same moment can't take the same name, so one
+  no longer replaces the other. The same goes for originals the folder
+  watch moves into "processed".
+- On Linux, giving a result a name that differs from another file's only in
+  capital letters no longer replaces that file.
+- Quitting, or installing an update, waits until the unfinished files are
+  gone. If Sub20 is killed or the power goes, they are removed at the next
+  start, or a later one if a file is still in use.
+- A video the folder watch was compressing when you quit, updated or pressed
+  Cancel is compressed the next time Sub20 starts, or when you resume a
+  paused watch. It used to be skipped for good.
+- An update is downloaded before your videos are stopped, so a failed
+  download no longer cancels them. 0.9.6 still does the installing of this
+  one, so let your videos finish before you update.
+- A damaged history is kept as `history.broken.json` instead of being
+  written over.
+- A download of FFmpeg that stops receiving anything gives up after 30
+  seconds, so you can try again, and the screen for an FFmpeg that won't
+  start says how to fix it.
+- A size typed with a comma, such as 9,5, is taken, and so is one with MB or
+  GB after it. A size Sub20 can't use stays in the field, with the reason
+  under it.
+- A result that isn't smaller than its source no longer says "down from".
+- A trim handle stops at the other one instead of pushing it along.
+- A video you open with Sub20 stays selected while the videos from last time
+  come back.
+
+### Changed
+
 - A clip already smaller than the size you pick isn't padded out to fill
   it when it doesn't need the room. It can still come out larger than it
   went in, about twice as large or more, on some encoders, from HEVC or
   AV1 to H.264, or when it was already heavily compressed. The desktop app
   only, not Sub20 Lite.
-- A result that isn't smaller than its source no longer says "down from".
-- A finished video is no longer lost when an antivirus or another program
-  holds the file for a moment as it is saved: Sub20 tries again for about
-  five seconds. Settings, history and the list of clips are saved the same
-  way.
-- When Sub20 is killed or the power goes while it compresses, the
-  unfinished file it left beside your videos is removed at the next start,
-  or a later one if the file is still in use.
-- A video with a sound track Sub20 can't read, such as the spatial one
-  newer iPhones are reported to add, is compressed with the tracks it can
-  read instead of failing. If there are none, it is saved without sound and
-  the finished clip says so. Sub20 Lite too.
-- A size typed with a comma, such as 9,5, is taken, and so is one with MB or
-  GB after it. A size Sub20 can't use stays in the field, with the reason
-  under it.
+- Videos need a second try less often with HEVC and AV1 on NVIDIA cards, and
+  with H.264 and HEVC on the processor.
+- When your graphics card can't make a file small enough and Sub20 picks the
+  resolution, it tries a smaller picture on the card before it turns to the
+  slower processor.
+- AV1 compressed on the processor (SVT-AV1) uses more of the size you
+  pick. Some clips, among them 2560×1600 recordings, came out at 60 to 70%
+  of the size and now come out at about 90%.
+- The size preset named Server boost is 100 MB, the most a boosted server
+  takes, in place of 500 MB, which no server takes. A list you edited
+  yourself is kept, and so is the one Sub20 Lite saved in your browser.
+- In the video list, rows hold still while you trim, long names are cut in
+  the middle so the date at the end shows, and the line above says how many
+  videos are too long for the size.
+- While several videos compress, the bottom bar shows how many are done, and
+  only the video's own percentage is shown.
+- Showing a video takes less memory: about 135 MB less with the game clip we
+  measured. Sub20 Lite lets go of a result once you remove it.
+- Easier by keyboard and with a screen reader: the focus outline shows over
+  the video, on switches and in the time fields, the video list is one Tab
+  stop, the status is spoken only when something changes, and Compress shows
+  its shortcut.
+
+### Added
+
+- The folder watch offers AMD Adrenalin's clip folder, when it finds one,
+  beside the NVIDIA app's and Xbox Game Bar's. Nobody has tried it on an AMD
+  computer yet.
 
 ## [0.9.6] - 2026-11-22
 
@@ -269,7 +311,8 @@ The first version, before any public release.
 - Folder watch, history, saved profiles, the FFmpeg log for each job.
 - A title bar drawn by the app on Windows.
 
-[Unreleased]: https://github.com/Y4dd/Sub20/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/Y4dd/Sub20/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/Y4dd/Sub20/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/Y4dd/Sub20/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/Y4dd/Sub20/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/Y4dd/Sub20/compare/v0.9.3...v0.9.4

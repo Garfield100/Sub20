@@ -159,7 +159,7 @@ One session, because both halves edit the same pages. Commit them apart. Nothing
 - **Canonical links:** every page names its own address, `SITE_URL` and `BASE` included, in a third commit.
 - **Checks:** `copy-lint` and `check.mjs` were **not run**: the taste skill's scripts are gone from this machine since 12 December. What ran instead covers less (the Main Agent accepted it, 2026-12-21): a throwaway Playwright pass over all 13 pages at six widths, as a Windows and as a Linux visitor, for sideways overflow, text past the screen, console errors and dead links; and a read of the built HTML for one `h1`, unique titles and descriptions, and the canonical link, at `/` and `/Sub20`. Compared with a build of `origin/main`, nothing new. Already there: the changelog page has two `h1`s. No tool checked the wording.
 
-### P6-T8: 0.9.7, ready for the owner's tag
+### P6-T8: 0.9.7, ready for the owner's tag [built 2026-12-21, manual check pending]
 **Depends on:** P6-T1, P6-T2, P6-T3, P6-T7. **Model:** Opus.
 
 The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (say plainly that results no longer carry a clip's location, and that older results may), CI, then `release.yml` run by hand on `main`. Check the dry run's files and `latest.json`. Read `docs/testing.md`'s first steps against the build.
@@ -169,6 +169,11 @@ The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (
 **After:** check the live site (100 MB for boosted servers, the Linux line, the write-up answers 200) and that the installed 0.9.6 is offered 0.9.7.
 
 **Acceptance.** Automated: CI and the dry run. Manual: none beyond the owner's tag.
+
+**Built:** version 0.9.7. Still to come after this commit: CI and the dry run on it (in the task's report), the owner's tag and publishing, then "After" above.
+- **The changelog** also covers phases 2 and 3, which had never been written up: originals the watch deletes now go to the bin, results that could replace each other, the smaller-picture step on the card, and more. Entries about tests are gone. An old result can't be cut (only this session's can), so the notes say to compress it again. `docs/testing.md`'s labels were read against the source and all match.
+- **The notes on each release** (`collect-release.mjs`) still said signing "is being set up". They now say it is planned, and that nobody has tried the installed app on Linux.
+- **The location, end to end:** generated MP4, MOV and MKV clips with a location, title, author, track name and chapter went through the engine on `h264_nvenc`, `libx264` and `hevc_nvenc`, and through a cut. None of it was in the 12 files (their bytes and FFprobe), the job events or the diagnostics text; the same search finds it in the sources and in FFmpeg's raw log.
 
 ### P6-T9: The bitrate shown is the bitrate used
 **Depends on:** P6-T3, P6-T5, P6-T8. **Model:** Opus.

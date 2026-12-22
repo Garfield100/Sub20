@@ -44,3 +44,4 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **Lite still grows a clip that already fits** (P6-T3): the cap is in the engine only. S to M.
 - **The changelog page has two `h1`s** (P6-T7). Check-free. S.
 - **Lite can hold the same size twice** (`loadSettings` in `web/backend.ts`), added in Settings before P6-T6: the size picker and Settings then fail to draw. Drop repeats when the settings load, as `tidy()` does. Check-free. S.
+- **Lite keeps the old size list** (P6-T8): `loadSettings` in `web/backend.ts` has no `tidy()`, so a returning visitor still sees 500 MB and not 100 MB. Move an old default list on, with the entry above. Check-free. S.
