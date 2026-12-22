@@ -1033,6 +1033,68 @@ async fn a_matroska_result_is_cut_on_a_keyframe() {
     no_leftovers(&b.root);
 }
 
+/// What `make_tagged` writes into a clip.
+const TAGS: [&str; 4] = ["Our street", "+51.5000-000.1200/", "Sam's phone", "At the door"];
+
+/// A clip that says where it was filmed: a title, a location, a name on its
+/// sound track and a chapter.
+async fn make_tagged(tools: &Tools, path: &Path) {
+    let [title, location, track, chapter] = TAGS;
+    let tags = path.with_extension("txt");
+    let text = format!(
+        ";FFMETADATA1\ntitle={title}\nlocation={location}\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=4\ntitle={chapter}\n"
+    );
+    std::fs::write(&tags, text).unwrap();
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-f", "ffmetadata", "-i"])
+        .arg(&tags)
+        .args(["-map", "0", "-map", "1", "-map_metadata", "2", "-map_chapters", "2"])
+        .arg("-metadata:s:a:0")
+        .arg(format!("handler_name={track}"))
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "30", "-c:a", "aac"])
+        .arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "could not make the test video: {}", out.stderr);
+    assert_eq!(left_in(tools, path).await, [&TAGS[..], &["a chapter"]].concat(), "the test video has them all");
+}
+
+/// Which of [`TAGS`] a file has, by its bytes (wherever they are) or by
+/// FFprobe (an MP4's location is written in binary), and whether it has a
+/// chapter, named or not.
+async fn left_in(tools: &Tools, path: &Path) -> Vec<&'static str> {
+    let mut cmd = tools.ffprobe();
+    cmd.args(["-v", "error", "-show_format", "-show_streams", "-show_chapters"]).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(30)).await.unwrap();
+    assert!(out.ok && out.stdout.contains("[FORMAT]"), "FFprobe should read {}: {}", path.display(), out.stderr);
+    let bytes = std::fs::read(path).unwrap();
+    let has = |tag: &str| out.stdout.contains(tag) || bytes.windows(tag.len()).any(|w| w == tag.as_bytes());
+    let mut left: Vec<_> = TAGS.into_iter().filter(|tag| has(tag)).collect();
+    if out.stdout.contains("[CHAPTER]") {
+        left.push("a chapter");
+    }
+    left
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_never_says_where_its_source_was_filmed() {
+    let Some(b) = bench().await else { return };
+    for (container, extension) in [(Container::Mp4, "mp4"), (Container::Mkv, "mkv")] {
+        let input = b.root.join(format!("clip.{extension}"));
+        make_tagged(&b.tools, &input).await;
+        let options =
+            EncodeOptions { target_mb: 1.0, encoder: Some("libx264".into()), container, ..Default::default() };
+        let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+        let result = done.await.unwrap().expect("the job should succeed");
+        assert_eq!(left_in(&b.tools, &result.output).await, [""; 0], "{extension} encode");
+
+        // Cut the tagged clip itself: a result from before 0.9.7 is like it.
+        let cut = b.engine.cut_result_with(&input, 0.0, 2.0, |file| std::fs::remove_file(file)).await.unwrap();
+        assert_eq!(cut.output, input);
+        assert_eq!(left_in(&b.tools, &cut.output).await, [""; 0], "{extension} cut");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_recording_says_what_to_do() {
     let Some(b) = bench().await else { return };

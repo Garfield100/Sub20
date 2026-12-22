@@ -23,7 +23,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 - **Check budget:** about 3 of 30 minutes (T2's phone clip, if anyone has one).
 - **Source:** the research of 2026-12-21. "Reproduced" means the Main Agent ran it through the `compress` example that day, FFmpeg 9.0.2, on generated clips.
 
-### P6-T1: A result never carries the source's location
+### P6-T1: A result never carries the source's location [done 2026-12-21]
 **Depends on:** none. **Model:** Opus.
 
 **Reproduced:** a clip with `location=+51.5000-000.1200/` in its metadata came out of the engine with `location` and `location-eng` still set. Nothing in the engine passes `-map_metadata`, and 0.9.6 is the same. Android phones probably store location this way (not checked), so a clip posted to Discord can say where it was filmed.
@@ -31,6 +31,13 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 **Build:** drop the source's metadata from every result: `command::build` (both passes, video and audio-only) and `cut.rs`'s copy, since a result made before this fix may be cut later. Check the per-stream tags and chapters too, and keep what playback needs (rotation is applied in the filters; colour tags are set by us). Lite: check what Mediabunny copies from the source, and drop it if it copies any. If the site or README says anything about metadata, give the line to T7.
 
 **Acceptance.** Automated: a unit test on the arguments, and an e2e encode and an e2e cut whose source has a location and a title and whose result has neither, in MP4 and MKV. Manual: none.
+
+**Built:**
+- **Engine:** one constant, `command::NO_METADATA` (`-map_metadata -1 -map_chapters -1`), on every command `build` makes and on `cut.rs`'s copy. `-map_metadata -1` alone clears the file's and the tracks' tags, and with them the timecode track MP4 made from one; chapters need their own flag. The track's language goes too, since nothing in Sub20 or Discord uses it.
+- **Test:** `a_result_never_says_where_its_source_was_filmed` looks for a title, a location, a track name and a chapter in the file's bytes and in FFprobe's output (FFmpeg writes an MP4's location in binary). It cuts the tagged clip itself, because a result encoded now has nothing left to drop. It fails with the flags turned back.
+- **Lite had it too:** Mediabunny copied the title, the location, and each track's name and language. Checked by hand in headless Edge on a tagged MP4 and MKV through `lite-lab.html`: all there before, none after. No spec guards it, so check again when Mediabunny is updated.
+- **T7:** neither the site nor the README says anything about metadata.
+- **Not fixed here:** FFmpeg prints the source's tags, the location among them, into the job's log, which Copy diagnostics puts on the clipboard to be pasted in public.
 
 ### P6-T2: A sound track FFmpeg can't decode doesn't stop the job
 **Depends on:** P6-T1. **Model:** Opus.

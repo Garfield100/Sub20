@@ -227,6 +227,13 @@ const SVT_AV1_UNDERSHOOT: u32 = 5;
 /// network or other files; a source is always a local file.
 pub const LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file"];
 
+/// On every output, encoded or cut: none of the source's tags (the file's or
+/// a track's) and none of its chapters. FFmpeg copies them by default, and a
+/// clip can say where it was filmed, in a result made to be posted. Playback
+/// needs none of them: the filters turn the picture, and its colour isn't
+/// kept in tags.
+pub const NO_METADATA: [&str; 4] = ["-map_metadata", "-1", "-map_chapters", "-1"];
+
 /// Seconds between keyframes in a result. A result is cut by copying its
 /// packets (`cut`), and a copy can only start on a keyframe; the encoders'
 /// own default (250 frames, over 8 seconds at 30 fps) made that cut too
@@ -308,6 +315,7 @@ pub fn build(args: &EncodeArgs) -> Vec<OsString> {
     if plan.trimmed {
         a.push("-t").push(seconds(plan.duration));
     }
+    a.extend(NO_METADATA);
 
     if args.options.audio_only {
         a.extend(audio_input(args, true));
@@ -456,7 +464,10 @@ mod tests {
     fn x264_with_trim_scale_and_fps_cap() {
         let options = EncodeOptions { target_mb: 8.0, max_fps: Some(30.0), ..Default::default() };
         let cmd = render(&source(), Some(Trim { start: 5.0, end: 35.0 }), &options, "libx264", Pass::Single);
-        assert!(cmd.starts_with("-y -ss 5.000 -protocol_whitelist file -i /in/clip.mov -t 30.000 -map 0:V:0"), "{cmd}");
+        assert!(
+            cmd.starts_with("-y -ss 5.000 -protocol_whitelist file -i /in/clip.mov -t 30.000 -map_metadata"),
+            "{cmd}"
+        );
         assert!(cmd.contains("-vf fps=fps=30 "), "{cmd}");
         assert!(
             cmd.contains("-c:v libx264 -pix_fmt yuv420p -profile:v high -b:v 2057k -maxrate 2468k -bufsize 4114k"),
@@ -465,6 +476,22 @@ mod tests {
         assert!(cmd.contains("-preset faster -tune film"), "{cmd}");
         assert!(cmd.contains("-map 0:a:0? -c:a aac -b:a 128k"), "{cmd}");
         assert!(cmd.ends_with("-movflags +faststart -progress pipe:1 -nostats /out/clip.mp4"), "{cmd}");
+    }
+
+    #[test]
+    fn no_command_copies_the_sources_tags_or_chapters() {
+        let audio_only = EncodeOptions { audio_only: true, ..Default::default() };
+        let mkv = EncodeOptions { container: Container::Mkv, ..Default::default() };
+        for (options, pass) in [
+            (EncodeOptions::default(), Pass::Single),
+            (EncodeOptions::default(), Pass::First),
+            (EncodeOptions::default(), Pass::Second),
+            (mkv, Pass::Single),
+            (audio_only, Pass::Single),
+        ] {
+            let cmd = render(&source(), None, &options, "libx264", pass);
+            assert!(cmd.contains(" -i /in/clip.mov -map_metadata -1 -map_chapters -1 "), "{pass:?}: {cmd}");
+        }
     }
 
     #[test]

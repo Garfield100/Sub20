@@ -21,6 +21,13 @@ What changed in each release. The format follows
 - The trim controls now have tests for the same keyframe boundaries as the
   Rust engine.
 
+### Fixed
+
+- A result no longer carries what its source says about itself: where it was
+  filmed, its title, its track names and its chapters. Results made with
+  earlier versions may still say where a clip was filmed; compressing it
+  again, or cutting the result, removes it. Sub20 Lite had the same fault.
+
 ## [0.9.6] - 2026-11-22
 
 ### Added

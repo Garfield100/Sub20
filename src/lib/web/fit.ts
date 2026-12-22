@@ -222,8 +222,17 @@ async function encode(
               : {}),
           }
         : { discard: true },
+      // Mediabunny copies the source's tags by default, its location among
+      // them. A result carries none, as on the desktop (`command::NO_METADATA`).
+      tags: {},
       showWarnings: false,
     });
+    // It copies each track's name and language too, and has no option for those.
+    // shortcut: no spec covers this or `tags`, check a tagged clip in lite-lab.html when Mediabunny is updated.
+    for (const track of output.tracks) {
+      track.metadata.name = undefined;
+      track.metadata.languageCode = undefined;
+    }
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((d) => `${d.track.type}: ${d.reason}`).join(", ");
       throw new Error(`This browser can't convert this file (${reasons}).`);
