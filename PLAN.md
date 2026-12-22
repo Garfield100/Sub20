@@ -29,16 +29,16 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on U
 | 2 | The critique's fixes (the owner's picks, at most 8) | done |
 | 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
 | 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
-| 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | built (all nine tasks; T8 waits for the owner to tag and publish 0.9.7) |
+| 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | done (0.9.7 published 2026-12-22; T2 has an optional check on a real iPhone clip) |
 | 5 | Lite past its gate (plan 4) | not started |
 | 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
 Check budget: 15 × 2 = **30 minutes** of manual checks per phase at most. Hardware and Discord steps are batched, spread across phases to fit.
 
 ### The owner, now
-- Read the write-up (P4-T2), then tag and publish 0.9.7 once P6-T8 says it is ready.
-- Send the beta message (`docs/launch/beta-post.md`) the same day.
-- Search Console: resubmit the sitemap now; request the missing pages after 0.9.7 is published.
+- Open the installed Sub20 and check it offers 0.9.7.
+- Send the beta message (`docs/launch/beta-post.md`).
+- Search Console: request the new and rewritten pages.
 
 ---
 
@@ -59,6 +59,7 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-21: **The plan row shows the bitrate the encode uses** (owner), as P6-T9, for 1.0 and not 0.9.7: P6-T3's cap made the shown number too high for clips that already fit. It is Phase 6's ninth task, one over the usual eight.
 - 2026-12-21: **0.9.7 also waits for Copy diagnostics to leave out the source's metadata** (P6-T1's follow-up): FFmpeg's log can hold a clip's location, and the beta asks people to paste it in public.
 - 2026-12-22: **The inbox runs once a day** (owner), at about 09:07, and at each sitting, in place of every 20 minutes.
+- 2026-12-22: **0.9.7 published** (owner), and the site with it, the write-up included. Checked live: the update feed says 0.9.7, all 13 pages answer and name themselves as canonical, and every download link on the site works.
 
 ---
 

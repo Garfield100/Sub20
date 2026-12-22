@@ -88,7 +88,7 @@ Plan 5's 5.4. **Only if the owner still wants it:** the subdomain was set aside 
 
 **Result (owner, 2026-12-09):** no. `y4dd.github.io/Sub20` stays the address for 1.0; 5.4 goes to the backlog. Nothing was built.
 
-### P4-T2: The write-up: hitting an exact file size with hardware encoders [built 2026-12-09, waiting on the owner's read]
+### P4-T2: The write-up: hitting an exact file size with hardware encoders [done 2026-12-22]
 **Depends on:** none. **Model:** Opus.
 
 Plan 5's 5.3: a page on the site, through `Doc.astro`, written as a person explaining how it works, not as an advert. It covers:

@@ -167,7 +167,7 @@ One session, because both halves edit the same pages. Commit them apart. Nothing
 - **Canonical links:** every page names its own address, `SITE_URL` and `BASE` included, in a third commit.
 - **Checks:** `copy-lint` and `check.mjs` were **not run**: the taste skill's scripts are gone from this machine since 12 December. What ran instead covers less (the Main Agent accepted it, 2026-12-21): a throwaway Playwright pass over all 13 pages at six widths, as a Windows and as a Linux visitor, for sideways overflow, text past the screen, console errors and dead links; and a read of the built HTML for one `h1`, unique titles and descriptions, and the canonical link, at `/` and `/Sub20`. Compared with a build of `origin/main`, nothing new. Already there: the changelog page has two `h1`s. No tool checked the wording.
 
-### P6-T8: 0.9.7, ready for the owner's tag [built 2026-12-21, manual check pending]
+### P6-T8: 0.9.7, ready for the owner's tag [done 2026-12-22]
 **Depends on:** P6-T1, P6-T2, P6-T3, P6-T7. **Model:** Opus.
 
 The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (say plainly that results no longer carry a clip's location, and that older results may), CI, then `release.yml` run by hand on `main`. Check the dry run's files and `latest.json`. Read `docs/testing.md`'s first steps against the build.
