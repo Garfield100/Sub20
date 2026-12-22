@@ -38,7 +38,6 @@ Check budget: 15 × 2 = **30 minutes** of manual checks per phase at most. Hardw
 ### The owner, now
 - Open the installed Sub20 and check it offers 0.9.7.
 - Send the beta message (`docs/launch/beta-post.md`).
-- Search Console: request the new and rewritten pages.
 
 ---
 
@@ -60,6 +59,7 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-21: **0.9.7 also waits for Copy diagnostics to leave out the source's metadata** (P6-T1's follow-up): FFmpeg's log can hold a clip's location, and the beta asks people to paste it in public.
 - 2026-12-22: **The inbox runs once a day** (owner), at about 09:07, and at each sitting, in place of every 20 minutes.
 - 2026-12-22: **0.9.7 published** (owner), and the site with it, the write-up included. Checked live: the update feed says 0.9.7, all 13 pages answer and name themselves as canonical, and every download link on the site works.
+- 2026-12-22: **The Intel and AMD issue is open** (owner): Y4dd/Sub20#8, "help wanted", from `docs/launch/beta-post.md`. Indexing was requested in Search Console for five guides, the download page and the write-up.
 
 ---
 

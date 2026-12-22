@@ -25,7 +25,7 @@ Read the server's rules first. If self-promotion has a channel, use it; if you a
 
 ## 3. A "help wanted" issue on GitHub
 
-Strangers have already picked up issues here and had their changes merged, so this has the best record so far. The Main Agent opens it on the owner's yes, after 0.9.7.
+Strangers have already picked up issues here and had their changes merged, so this has the best record so far. Opened 2026-12-22: [Y4dd/Sub20#8](https://github.com/Y4dd/Sub20/issues/8).
 
 **Title:** Does Sub20 encode on your Intel or AMD graphics card?
 
