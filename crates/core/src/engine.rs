@@ -17,7 +17,7 @@ use crate::error::{Error, IoContext, Result};
 use crate::ffmpeg::Tools;
 use crate::hardware::{self, Report};
 use crate::history::{self, Entry, History};
-use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase};
+use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase, Trim};
 use crate::output;
 use crate::plan::{self, lower_bitrate, Plan, SIZE_RETRIES};
 use crate::probe::{self, MediaInfo};
@@ -217,8 +217,9 @@ impl Engine {
         let dir = path.parent().ok_or_else(|| Error::Invalid(format!("{} has no folder", path.display())))?;
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let extension = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let partial = dir.join(format!(".{stem}.{}.part.{extension}", uuid::Uuid::new_v4().simple()));
-        let _cleanup = Cleanup { partial: partial.clone(), scratch: None };
+        let id = uuid::Uuid::new_v4().to_string();
+        let partial = output::partial_path(dir, &stem, &id, &extension);
+        let _cleanup = Cleanup::begin(&partial, self.inner.work_dir.join(&id))?;
         cut::copy(&tools, path, start, end, &partial).await?;
 
         let size_bytes = std::fs::metadata(&partial).ctx("could not read the cut file")?.len();
@@ -275,6 +276,20 @@ impl Engine {
             *slot = Some(report.clone());
         }
         Ok(report)
+    }
+
+    /// What a job would do, without doing it: the plan as the encoder the job
+    /// would pick carries it out. Never waits for the encoder test; while that
+    /// runs the plan is the one every encoder starts from, and the window asks
+    /// again once it has the report.
+    pub fn estimate(&self, info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions) -> Result<Plan> {
+        let planned = plan::plan(info, trim, options)?;
+        let Some(report) = self.inner.report.try_lock().ok().and_then(|slot| slot.clone()) else { return Ok(planned) };
+        let disabled = self.inner.settings.get().disabled_encoders.into_iter().collect();
+        Ok(match choose_encoder(&report, options, &disabled) {
+            Ok((encoder, _)) => planned.for_encoder(encoder, info),
+            Err(_) => planned, // The job itself says why.
+        })
     }
 
     pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
@@ -429,9 +444,7 @@ impl Engine {
         let input = absolute(&spec.input)?;
         let info = probe::probe(&tools, &input).await?;
         let planned = plan::plan(&info, spec.trim, &spec.options)?;
-        // The picture a hardware encoder at its floor steps down to replaces it (`plan::smaller`).
-        let mut plan = planned.clone();
-        for note in &plan.notes {
+        for note in &planned.notes {
             self.log(id, note.clone());
         }
 
@@ -453,6 +466,10 @@ impl Engine {
             (choice.0, choice.1.map(|(from, _)| from))
         };
 
+        // The plan the window shows. From here on its picture is what counts: a step down
+        // replaces it (`plan::smaller`), and each encoder's bitrate comes from `start_at`.
+        let mut plan = planned.for_encoder(encoder, &info);
+
         // Where things go.
         let extension = command::extension(&plan, &spec.options);
         let out_dir = match &spec.output_dir {
@@ -461,10 +478,9 @@ impl Engine {
         };
         std::fs::create_dir_all(&out_dir).ctx(format!("could not create {}", out_dir.display()))?;
         let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
-        let partial = out_dir.join(format!(".{stem}.{}.part.{extension}", &id[..8]));
+        let partial = output::partial_path(&out_dir, &stem, id, extension);
         let scratch = self.inner.work_dir.join(id);
-        std::fs::create_dir_all(&scratch).ctx("could not create a scratch folder")?;
-        let _cleanup = Cleanup { partial: partial.clone(), scratch: Some(scratch.clone()) };
+        let _cleanup = Cleanup::begin(&partial, scratch.clone())?;
 
         sink.emit(JobEvent::Started {
             id: id.to_string(),
@@ -494,26 +510,25 @@ impl Engine {
                 },
             );
         }
-        // A normal first try aims under the plan where the encoder is known to overshoot a size target.
-        // Two passes were never measured against the aim, so they keep the plan. CQ ignores this aim.
-        let aim = |encoder: Encoder, video_kbps: u32| {
-            if planned.target_bytes.is_some() && !command::uses_two_passes(encoder, &spec.options) {
-                plan::first_aim(encoder.name, video_kbps)
-            } else {
-                video_kbps
+        // What an encoder's tries start from (`plan::first_try`).
+        let start_at = |encoder: Encoder| {
+            let shown = planned.for_encoder(encoder, &info).video_kbps;
+            if shown < planned.video_kbps {
+                self.log(id, format!("The source needs no more than {shown} kbps here, so it doesn't fill the size."));
             }
+            plan::first_try(&planned, encoder, &info, command::uses_two_passes(encoder, &spec.options))
         };
         // Only automatic resolution steps down, never under its smallest: Original and a
         // fixed size promise the picture they name.
         let step_floor = spec.options.auto_resolution.then_some(spec.options.min_auto_height);
-        let mut video_kbps = aim(encoder, plan.video_kbps);
+        let mut video_kbps = start_at(encoder);
         let mut stepped_down = false;
         let mut hardware_decode = spec.options.hardware_decode;
         let mut attempts = 0u32;
         let mut size_retries = 0u32;
         let mut previous_size: Option<u64> = None;
         let mut cq_pending = spec.options.cq.filter(|_| planned.target_bytes.is_some() && !spec.options.audio_only);
-        let (size, result_cq) = loop {
+        let (size, reached, result_cq) = loop {
             attempts += 1;
             let cq = cq_pending.filter(|_| command::supports_cq(encoder));
             if cq_pending.is_some() && cq.is_none() {
@@ -536,6 +551,7 @@ impl Engine {
                     &[Pass::Single]
                 };
             let mut failure = None;
+            let mut reached = 0.0;
             for (index, pass) in passes.iter().enumerate() {
                 let args = command::build(&EncodeArgs {
                     input: &input,
@@ -558,7 +574,7 @@ impl Engine {
                     to: (index + 1) as f64 / passes.len() as f64 * 100.0,
                 };
                 match self.run_ffmpeg(id, &tools, args, &scratch, &plan, span, spec.origin, &mut cancel).await {
-                    Ok(()) => {}
+                    Ok(out_time) => reached = out_time,
                     Err(Error::Canceled) => return Err(Error::Canceled),
                     Err(e) => {
                         failure = Some(e);
@@ -570,9 +586,15 @@ impl Engine {
             if let Some(error) = failure {
                 attempts -= 1;
                 let _ = std::fs::remove_file(&partial);
+                if crate::advice::not_the_encoders(
+                    &error,
+                    &crate::advice::Situation { input: &input, out_dir: &out_dir },
+                ) {
+                    return Err(error);
+                }
                 if cq.is_some() {
                     cq_pending = None;
-                    video_kbps = aim(encoder, plan.video_kbps);
+                    video_kbps = start_at(encoder);
                     size_retries = 0;
                     previous_size = None;
                     self.log(id, format!("Constant-quality encoding failed ({error}). Trying normal size fitting."));
@@ -595,12 +617,12 @@ impl Engine {
                         fell_back_from.get_or_insert_with(|| encoder.name.to_string());
                         // After a step down the CPU starts over at the planned picture, as on a floor.
                         if stepped_down {
-                            plan = planned.clone();
+                            plan = planned.for_encoder(cpu, &info);
                             size_retries = 0;
                             previous_size = None;
                         }
                         if size_retries == 0 {
-                            video_kbps = aim(cpu, plan.video_kbps);
+                            video_kbps = start_at(cpu);
                         }
                         encoder = cpu;
                         continue;
@@ -613,7 +635,7 @@ impl Engine {
             if size == 0 {
                 if cq.is_some() {
                     cq_pending = None;
-                    video_kbps = aim(encoder, plan.video_kbps);
+                    video_kbps = start_at(encoder);
                     size_retries = 0;
                     previous_size = None;
                     self.log(id, "Constant-quality encoding wrote no output. Trying normal size fitting.");
@@ -621,17 +643,15 @@ impl Engine {
                 }
                 return Err(Error::Encode("FFmpeg finished but wrote no output".into()));
             }
-            let Some(target) = plan.target_bytes else {
-                break (size, cq.is_some());
-            };
+            let Some(target) = plan.target_bytes else { break (size, reached, cq.is_some()) };
             if size <= target || spec.options.audio_only {
-                break (size, cq.is_some());
+                break (size, reached, cq.is_some());
             }
             let over_percent = (size as f64 / target as f64 - 1.0) * 100.0;
             let _ = std::fs::remove_file(&partial);
             if cq.is_some() {
                 cq_pending = None;
-                video_kbps = aim(encoder, plan.video_kbps);
+                video_kbps = start_at(encoder);
                 size_retries = 0;
                 previous_size = None;
                 self.log(
@@ -696,14 +716,37 @@ impl Engine {
                     fell_back_from.get_or_insert_with(|| encoder.name.to_string());
                     encoder = cpu;
                     // The CPU hits low targets, so it encodes the planned picture.
-                    plan = planned.clone();
-                    video_kbps = aim(encoder, plan.video_kbps);
+                    plan = planned.for_encoder(encoder, &info);
+                    video_kbps = start_at(encoder);
                     size_retries = 0;
                     previous_size = None;
                 }
                 Over::GiveUp => return Err(over_limit(over_percent, attempts)),
             }
         };
+
+        // FFmpeg reports success on a source that gives out early (a copy or a download that
+        // stopped). Its count of the time written runs a few frames behind, seconds on a slow
+        // clip, and can end at zero on one of a few frames, so the file itself settles a doubt.
+        // shortcut: the longest track counts, so a picture that stops under sound that goes on isn't noticed, and a healthy source whose stated length is that of a track left out (muted sound, subtitles) counts as short; compare track by track if either turns up.
+        let mut reached = reached;
+        if reached <= 0.0 || clearly_short(reached, plan.duration) {
+            reached = probe::probe(&tools, &partial).await.map_or(reached, |made| made.duration);
+        }
+        if reached <= 0.0 {
+            return Err(Error::Unreadable(input, "nothing in the part to compress could be read".into()));
+        }
+        let short_of = clearly_short(reached, plan.duration).then_some(plan.duration);
+        if short_of.is_some() {
+            self.log(
+                id,
+                format!(
+                    "The result ends early: it has {reached:.1} s of {:.1} s. The original is kept.",
+                    plan.duration
+                ),
+            );
+        }
+        let replace = spec.replace_original && short_of.is_none();
 
         // Publish under the final name.
         sink.emit(JobEvent::Progress {
@@ -715,10 +758,10 @@ impl Engine {
             out_bytes: size,
         });
         // A typed name wins; replacing keeps the original's name; else name-20mb.
-        let default_stem = if spec.replace_original { stem.clone() } else { output_stem(&stem, &plan, &spec.options) };
+        let default_stem = if replace { stem.clone() } else { output_stem(&stem, &plan, &spec.options) };
         let final_stem =
             spec.output_name.as_deref().and_then(|typed| output::clean_name(typed, extension)).unwrap_or(default_stem);
-        let original = spec.replace_original.then_some(input.as_path());
+        let original = replace.then_some(input.as_path());
         let placed = output::place(&partial, &out_dir, &final_stem, extension, original, |file| {
             trash::delete(file).map_err(std::io::Error::other)
         })?;
@@ -730,7 +773,8 @@ impl Engine {
         // average, subtracting the planned audio rate. Container overhead is
         // included, so this is an approximation rather than a probe result.
         let result_video_kbps = if result_cq {
-            (size as f64 * 8.0 / 1000.0 / plan.duration.max(0.1) - f64::from(plan.audio_kbps)).max(0.0).round() as u32
+            let duration = if short_of.is_some() { reached } else { plan.duration };
+            (size as f64 * 8.0 / 1000.0 / duration.max(0.1) - f64::from(plan.audio_kbps)).max(0.0).round() as u32
         } else {
             video_kbps
         };
@@ -739,7 +783,8 @@ impl Engine {
             output,
             size_bytes: size,
             original_bytes: info.size_bytes,
-            duration: plan.duration,
+            duration: if short_of.is_some() { reached } else { plan.duration },
+            short_of,
             width: plan.width,
             height: plan.height,
             video_kbps: result_video_kbps,
@@ -758,6 +803,7 @@ impl Engine {
         })
     }
 
+    /// Runs FFmpeg to its end and returns the seconds of output it says it wrote.
     #[allow(clippy::too_many_arguments)]
     async fn run_ffmpeg(
         &self,
@@ -769,7 +815,7 @@ impl Engine {
         span: Span,
         origin: Origin,
         cancel: &mut watch::Receiver<bool>,
-    ) -> Result<()> {
+    ) -> Result<f64> {
         let mut cmd = tools.ffmpeg();
         // The watch's clips give way to whatever the user is doing.
         if origin == Origin::Watch {
@@ -786,12 +832,16 @@ impl Engine {
 
         let mut reader = Reader::default();
         let mut eta = Eta::default();
+        let mut reached = 0.0;
         let mut recent: VecDeque<String> = VecDeque::new();
+        // Both the log and the message of a failure come from these lines.
+        let mut without_tags = crate::ffmpeg::WithoutTags::default();
         loop {
             tokio::select! {
                 line = rx.recv() => match line {
                     Some((false, line)) => {
                         let Some(tick) = reader.line(&line) else { continue };
+                        reached = tick.out_time;
                         let fraction = (tick.out_time / plan.duration).clamp(0.0, 1.0);
                         let remaining = (plan.duration - tick.out_time).max(0.0);
                         self.inner.sink.emit(JobEvent::Progress {
@@ -805,6 +855,7 @@ impl Engine {
                         });
                     }
                     Some((true, line)) => {
+                        let Some(line) = without_tags.line(&line) else { continue };
                         if recent.len() == 12 {
                             recent.pop_front();
                         }
@@ -827,7 +878,7 @@ impl Engine {
             }
         };
         if status.success() {
-            Ok(())
+            Ok(reached)
         } else {
             let lines: Vec<String> = recent.into_iter().collect();
             Err(Error::Encode(explain(&lines)))
@@ -846,15 +897,24 @@ struct Span {
 /// Removes the partial output and scratch folder however the job ends.
 struct Cleanup {
     partial: PathBuf,
-    scratch: Option<PathBuf>,
+    scratch: PathBuf,
+}
+
+impl Cleanup {
+    /// Makes the scratch folder and notes the partial's path in it, for the
+    /// next start if this one never gets to clean up.
+    fn begin(partial: &Path, scratch: PathBuf) -> Result<Cleanup> {
+        std::fs::create_dir_all(&scratch).ctx("could not create a scratch folder")?;
+        if let Err(e) = output::record_partial(&scratch, partial) {
+            log::warn!("could not note the unfinished file: {e}");
+        }
+        Ok(Cleanup { partial: partial.to_path_buf(), scratch })
+    }
 }
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        patiently(|| std::fs::remove_file(&self.partial));
-        if let Some(scratch) = &self.scratch {
-            patiently(|| std::fs::remove_dir_all(scratch));
-        }
+        output::discard(&self.partial, &self.scratch);
     }
 }
 
@@ -864,31 +924,6 @@ pub const CANCELED: &str = "canceled";
 /// How long quitting or updating waits for jobs to stop: the kill (`taskkill`
 /// gets five seconds), then `Cleanup`'s two removals at about five each at worst.
 pub const STOP_PATIENCE: std::time::Duration = std::time::Duration::from_secs(16);
-
-/// Runs a removal, trying again for about five seconds while the file is in
-/// use, backing off from 25 ms to 400 ms between tries. On Windows a killed
-/// FFmpeg's output can stay locked for a moment after the process exits
-/// (antivirus and the indexer open new files), and removal then fails with a
-/// sharing violation. On a CI runner Defender held one for over a second.
-fn patiently(remove: impl Fn() -> std::io::Result<()>) {
-    patiently_within(5_000, remove);
-}
-
-/// [`patiently`] with its waiting budget in milliseconds, so a test can give up sooner.
-fn patiently_within(budget_ms: u64, remove: impl Fn() -> std::io::Result<()>) {
-    let mut pause = 25;
-    let mut waited = 0;
-    loop {
-        match remove() {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound && waited < budget_ms => {
-                std::thread::sleep(std::time::Duration::from_millis(pause));
-                waited += pause;
-                pause = (pause * 2).min(400);
-            }
-            _ => return,
-        }
-    }
-}
 
 /// Reads a pipe line by line, tolerating bytes that are not UTF-8.
 async fn forward_lines(pipe: impl AsyncRead + Unpin, is_log: bool, tx: mpsc::Sender<(bool, String)>) {
@@ -962,6 +997,13 @@ fn choose_encoder(
             options.codec.label()
         ))
     })
+}
+
+/// Whether an encode of `seconds` is clearly shorter than planned. Stated
+/// lengths are a little off (under 0.05 s in the recordings in `record.md`,
+/// "Stated lengths"); a long one is allowed more, never over five seconds.
+fn clearly_short(seconds: f64, planned: f64) -> bool {
+    planned - seconds > (planned * 0.01).clamp(0.5, 5.0)
 }
 
 /// An encode that came out over the size limit.
@@ -1076,6 +1118,17 @@ mod tests {
     }
 
     #[test]
+    fn a_length_a_little_off_is_not_a_short_result() {
+        assert!(!clearly_short(19.6, 20.0));
+        assert!(clearly_short(19.0, 20.0));
+        // An hour stated two seconds long is off by a little, a minute isn't.
+        assert!(!clearly_short(3598.0, 3600.0));
+        assert!(clearly_short(3540.0, 3600.0));
+        assert!(clearly_short(0.0, 0.8));
+        assert!(!clearly_short(21.0, 20.0), "longer is not short");
+    }
+
+    #[test]
     fn retry_bitrate_always_drops_enough() {
         // 10% over on a 60 s clip at 1300 kbps.
         let lower = lower_bitrate(1300, 11_000_000, 10_000_000, 60.0);
@@ -1155,63 +1208,24 @@ mod tests {
         assert_eq!(explain(&lines), "[h264_nvenc @ 0x1] Cannot load libcuda.so.1");
         assert_eq!(explain(&[]), "no details were given");
     }
-
-    /// A removal that fails with `kind` for its first `fails` calls, counting every call.
-    fn flaky(
-        fails: u32,
-        kind: std::io::ErrorKind,
-    ) -> (std::sync::Arc<std::sync::atomic::AtomicU32>, impl Fn() -> std::io::Result<()>) {
-        use std::sync::atomic::Ordering;
-        let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-        let counted = calls.clone();
-        let remove = move || {
-            if counted.fetch_add(1, Ordering::SeqCst) < fails {
-                Err(std::io::Error::from(kind))
-            } else {
-                Ok(())
-            }
-        };
-        (calls, remove)
-    }
-
-    #[test]
-    fn a_locked_file_is_removed_once_it_is_let_go() {
-        use std::sync::atomic::Ordering;
-        // A killed FFmpeg's output stays locked for a moment on Windows.
-        let (calls, remove) = flaky(3, std::io::ErrorKind::PermissionDenied);
-        patiently(remove);
-        assert_eq!(calls.load(Ordering::SeqCst), 4);
-
-        // Already gone: nothing to wait for.
-        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::NotFound);
-        patiently(remove);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-
-        // Locked for good: it gives up once the budget is spent rather than hang the job.
-        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::PermissionDenied);
-        let started = std::time::Instant::now();
-        patiently_within(100, remove);
-        assert!(calls.load(Ordering::SeqCst) > 1);
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
-    }
-
     #[test]
     fn cleanup_removes_the_partial_file_and_scratch_folder() {
         let dir = tempfile::tempdir().unwrap();
         let partial = dir.path().join(".clip.1a2b.part.mp4");
         let scratch = dir.path().join("scratch");
+        let cleanup = Cleanup::begin(&partial, scratch.clone()).unwrap();
         std::fs::write(&partial, b"half a video").unwrap();
         std::fs::create_dir_all(scratch.join("pass")).unwrap();
         std::fs::write(scratch.join("pass").join("x264_2pass.log"), b"stats").unwrap();
         let kept = dir.path().join("clip.mp4");
         std::fs::write(&kept, b"the source").unwrap();
-        drop(Cleanup { partial: partial.clone(), scratch: Some(scratch.clone()) });
+        drop(cleanup);
         assert!(!partial.exists() && !scratch.exists());
         assert!(kept.exists(), "only the job's own files go");
 
         // A job that never wrote anything ends without waiting.
         let started = std::time::Instant::now();
-        drop(Cleanup { partial, scratch: Some(scratch) });
+        drop(Cleanup::begin(&partial, scratch).unwrap());
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 }

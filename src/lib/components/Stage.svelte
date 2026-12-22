@@ -174,6 +174,7 @@
     seek(edge === "start" ? clip.start : clip.end, true);
   }
 
+  const wantsSound = $derived(app.options.audio !== "none" || app.options.audioOnly);
   const facts = $derived.by(() => {
     const info = clip.info;
     const parts = [`${info.displayWidth}×${info.displayHeight}`];
@@ -188,12 +189,29 @@
       );
     }
     // Several sound tracks usually means game and microphone kept apart.
-    if (info.audioTracks > 1 && (app.options.audio !== "none" || app.options.audioOnly)) {
+    if (info.audioTracks > 1 && wantsSound) {
       const mixed = backend.can.mixAudio && app.options.mixAudio;
       parts.push(`${info.audioTracks} sound tracks, ${mixed ? "mixed" : "only the first is kept"}`);
     }
+    // Such as `apac`, which FFmpeg has no decoder for. With no other track, the finished clip says so too.
+    const unreadable = info.unreadableAudio.length;
+    if (unreadable && wantsSound) {
+      parts.push(info.hasAudio ? `${unreadable === 1 ? "1 sound track" : `${unreadable} sound tracks`} can't be read` : "its sound can't be read");
+    }
     return parts.join(", ");
   });
+
+  /** Why the finished clip is silent, when the source wasn't. */
+  const lostSound = $derived(
+    wantsSound && !clip.info.hasAudio && clip.info.unreadableAudio.length ? "Sub20 can't read this video's sound, so the result has none." : "",
+  );
+
+  /** The source gave out before the end, so what was saved does too. */
+  const endsEarly = $derived(
+    clip.result?.shortOf
+      ? `The result ends ${span(clip.result.shortOf - clip.result.duration)} early. The video may be damaged. The original is kept.`
+      : "",
+  );
 
   const LOOK = {
     sharp: "Should look sharp",
@@ -220,6 +238,12 @@
   } as const;
   const hand = $derived(handOff[app.handOff]);
 
+  /** Said only when the result shows as smaller: a clip that already fitted may come out larger. */
+  function downFrom({ sizeBytes, originalBytes }: { sizeBytes: number; originalBytes: number }): string {
+    const from = megabytes(originalBytes);
+    return sizeBytes < originalBytes && megabytes(sizeBytes) !== from ? `, down from ${from}` : "";
+  }
+
   // What a screen reader hears from the status line: its changes of state, never its figures,
   // which move twice a second (the dock's progress bar carries the number). `settles` marks what
   // a trim changes (the plan, a refusal, what a cut keeps): it is said once the handles rest.
@@ -242,7 +266,7 @@
       return settled(`A cut keeps ${span(kept)} of ${span(clip.result.duration)}, about ${megabytes(bytes)}, same quality.`);
     }
     if (clip.status === "done" && clip.result) {
-      return now(`Done: ${megabytes(clip.result.sizeBytes)}, down from ${megabytes(clip.result.originalBytes)}.`);
+      return now(`Done: ${megabytes(clip.result.sizeBytes)}${downFrom(clip.result)}.${endsEarly && ` ${endsEarly}`}${lostSound && ` ${lostSound}`}`);
     }
     if (clip.status === "failed") return now(clip.error ?? "It failed.");
     if (clip.planError) return settled(clip.planError);
@@ -496,7 +520,7 @@
             <span class="thumb">{#if thumb}<img src={thumb} alt="" draggable="false" />{/if}</span>
             <span class="words">
               <span class="name">{baseName(result.output)}</span>
-              <span class="size"><Icon name="check" size={14} /><span><strong>{megabytes(result.sizeBytes)}</strong>, down from {megabytes(result.originalBytes)}</span></span>
+              <span class="size"><Icon name="check" size={14} /><span><strong>{megabytes(result.sizeBytes)}</strong>{downFrom(result)}</span></span>
             </span>
             {#if backend.can.dragOut}
               <span class="grip" aria-hidden="true"><Icon name="grip" size={16} /></span>
@@ -508,6 +532,8 @@
             {#if app.handOff === "copy"}<kbd>{copyKey}</kbd>{/if}
           </button>
         </div>
+        {#if endsEarly}<p class="after">{endsEarly}</p>{/if}
+        {#if lostSound}<p class="after muted">{lostSound}</p>{/if}
         <p class="after">
           {#if backend.can.files}
             <button type="button" class="link" onclick={() => backend.reveal(result.output).catch((e) => app.notify(String(e)))}>Show in folder</button>

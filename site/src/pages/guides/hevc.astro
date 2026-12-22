@@ -4,12 +4,18 @@ import { u } from "../../lib/site";
 ---
 
 <Doc
-  title="Why your HEVC video may not play on Discord | Sub20"
-  description="Discord plays HEVC (H.265) video only on devices that can decode it, so some people have to download it. Which format plays everywhere, and how to convert a video to it."
+  title="Does Discord support HEVC (H.265)? Yes, but not on every device | Sub20"
+  description="Yes, Discord supports HEVC (H.265) video, but not every device plays it in the chat. Why a video isn't playing, and how to convert it to one that plays everywhere."
   current="guides"
-  heading="Why your HEVC video may not play on Discord"
-  lead="Discord plays HEVC video in the chat only on a device that can decode it. Most phones and newer computers can; on others, people have to download the file to watch it. Converting it to H.264 makes it play in the chat on every device."
+  heading="Does Discord support HEVC (H.265)? Yes, but not on every device"
+  lead="Yes. Discord takes HEVC (H.265) video and plays it in the chat, but not on every device. Most phones and newer computers play it; on others, people have to download the file to watch it. Converting it to H.264 makes it play in the chat on every device."
 >
+  <h2>HEVC video not playing on Discord: why, and the fix</h2>
+  <p>Discord's help pages say the app <a href="https://support.discord.com/hc/en-us/articles/37976724130711-Microsoft-Store-Codecs-for-Discord">relies on the codecs the system provides</a>, for attachments too, and that the desktop app <a href="https://support.discord.com/hc/en-us/articles/42015072654231--Known-Issue-Small-Videos-Won-t-Play-in-the-Desktop-App">decodes video in hardware only</a>. Neither page mentions HEVC, so this part is our reading: a computer whose system or graphics chip can't decode HEVC gets the file, but not the picture in the chat.</p>
+  <p>The upload itself isn't the problem. Discord lists MP4 with H.264, HEVC or AV1 among the <a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">files people commonly send</a>.</p>
+  <p>Tried on 15 November 2026: HEVC played in the chat on a Windows computer and on a phone. In an earlier test that month it had not played.</p>
+  <p><b>If someone sent you the video,</b> download the file and open it in a media player such as VLC. The video itself is usually fine. <b>If you are sending it,</b> convert it to H.264, as below.</p>
+
   <h2>What HEVC is</h2>
   <p>HEVC, also called H.265, is a video format that keeps about the same picture in a smaller file than the older H.264. Phones and capture tools use it to save space:</p>
   <ul>
@@ -26,7 +32,7 @@ import { u } from "../../lib/site";
     <li><b>AV1</b> keeps the most detail at the same size, and plays on computers, but may not on phones.</li>
   </ul>
 
-  <h2>Convert it</h2>
+  <h2>Convert it to H.264</h2>
   <p><a href={u()}>Sub20</a> encodes H.264 unless you choose otherwise, so dropping the video on it and pressing <b>Compress</b> is enough. It fits the result under the size you pick (20 MB to start), so it sends on a free account too.</p>
   <p>Sub20 offers HEVC and AV1 as well, and says where you pick them which devices may not play them.</p>
   <p>Without installing anything, <a href={u("app/")}>Sub20 Lite</a> converts to H.264 in the browser. Nothing is uploaded.</p>

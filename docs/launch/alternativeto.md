@@ -4,7 +4,7 @@
 Numbers and where they come from: none. The comparisons are the site's compare page (site/src/pages/compare/index.astro), which is checked against the app.
 -->
 
-**Status:** draft, not posted. **When:** day 7.
+**Status:** draft, not posted. **When:** 18 to 24 January 2027.
 
 ## Rules
 
@@ -24,7 +24,7 @@ Say you're the author if the form asks; don't hide it.
 - **Description:**
 
 ```
-Sub20 trims a video and compresses it under a size you choose, with Discord's upload limits as its presets: 20 MB for a free account, 50 MB, 100 MB and 1 GB. Drop a video in, drag two handles to keep the part you want, pick a size, and every result comes out under it. Each result is measured, and one that lands over is encoded again at a lower bitrate; a file over the size is never saved. Only NVIDIA's graphics card encoder has been tried; if an encoder fails, the CPU takes over. The result is one Ctrl+C from the clipboard, ready to paste into Discord. Free, open source, no account, nothing uploaded.
+Sub20 trims a video and compresses it under a size you choose, with Discord's upload limits as its presets: 20 MB for a free account, 50 MB, 100 MB and 1 GB. Drop a video in, drag two handles to keep the part you want, pick a size, and every result comes out under it. Each result is measured, and one that lands over is encoded again at a lower bitrate; a file over the size is never saved. Only NVIDIA's graphics card encoder has been tried; if an encoder fails, the CPU takes over. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet. The result is one Ctrl+C from the clipboard, ready to paste into Discord. Free, open source, no account, nothing uploaded.
 ```
 
 - **Screenshots:** `[[DEMO]]` and the window's own screenshots from the site.

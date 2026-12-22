@@ -8,7 +8,7 @@ Numbers and where they come from:
 - On a Windows computer H.264, HEVC and AV1 all played inline in Discord; on a phone H.264 and HEVC did and AV1 did not (owner's test, 15 November 2026): CLAUDE.md "Planned next", "Discord facts".
 -->
 
-**Status:** draft, not posted. **When:** day 14. This is the audience with the problem, and likely the strictest rules about self-promotion: if the rules forbid it, skip the post. Don't answer other people's threads with the link unless the rules allow it, and say it's yours when you do.
+**Status:** draft, not posted. **When:** Tuesday 16 February 2027, or a game community that day. This is the audience with the problem, and likely the strictest rules about self-promotion: if the rules forbid it, skip the post. Don't answer other people's threads with the link unless the rules allow it, and say it's yours when you do.
 
 ## Rules
 
@@ -27,7 +27,7 @@ I made a free app that trims a clip and fits it under Discord's upload limit
 ## Body
 
 ```
-When Discord says a clip is too large, you have to cut it and re-encode it smaller. I kept doing both by hand, so I made one app that does both. It's free and open source, for Windows and Linux. [[ARCH]]
+When Discord says a clip is too large, you have to cut it and re-encode it smaller. I kept doing both by hand, so I made one app that does both. It's free and open source, for Windows and Linux. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 
 You drop the video in, drag two handles to keep the part you want, pick the limit, and press Compress. The size picker is named after Discord's limits: 20 MB (free), 50 MB (Nitro Basic), 100 MB (a server boost) and 1 GB (Nitro). When it's done, Ctrl+C copies the file, so Ctrl+V in Discord attaches it, or you can drag it out of the window into a channel.
 

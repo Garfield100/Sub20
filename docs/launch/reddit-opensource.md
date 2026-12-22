@@ -2,12 +2,12 @@
 
 <!--
 Numbers and where they come from:
-- MIT licence; FFmpeg as GPL 3 binaries built by Sub20 with their sources and build scripts published beside them; SHA-256 checksums with each release: CLAUDE.md "Hard rules" and "Shell decisions"; README "Install".
+- MIT licence; FFmpeg as GPL 3 binaries built by Sub20 with their sources and build scripts published beside them; SHA-256 checksums with each release: CLAUDE.md "Hard rules" and "Shell decisions"; docs/using-sub20.md "Updates and checksums".
 - No telemetry; the update check is the only request the app makes by itself: CLAUDE.md "Hard rules".
 - No other figures.
 -->
 
-**Status:** draft, not posted. **When:** day 9.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21); not on the calendar.
 
 ## Rules
 
@@ -35,7 +35,7 @@ The licensing, in short:
 - FFmpeg does the encoding, and it is GPL 3. It ships as a separate program beside the app, built by the project from pinned source archives, with every source archive and the build scripts published next to the binaries in the release. You can also take the download without FFmpeg and use the one on your system.
 - Each release has SHA-256 checksums.
 
-What's missing: there is no macOS version. [[ARCH]] Only NVIDIA's encoder has been tried; if an encoder fails, the CPU takes over.
+What's missing: there is no macOS version. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet. Only NVIDIA's encoder has been tried; if an encoder fails, the CPU takes over.
 
 Issues and pull requests are welcome, and test results from Intel and AMD GPUs most of all.
 

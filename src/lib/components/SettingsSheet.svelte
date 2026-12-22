@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app, backend } from "../app.svelte";
-  import { plain, sizeName, when, BIN, CODEC_LABEL } from "../format";
+  import { plain, readSize, sizeName, when, BIN, CODEC_LABEL } from "../format";
   import type { ClipFolder, EncoderStatus, Family, Profile, WatchStatus } from "../types";
   import Icon from "./Icon.svelte";
   import Segmented from "./Segmented.svelte";
@@ -9,6 +9,7 @@
 
   const s = $derived(app.settings!);
   let newSize = $state("");
+  let sizeProblem = $state("");
   let testing = $state(false);
   let watch = $state.raw<WatchStatus | null>(null);
 
@@ -85,13 +86,22 @@
       {/each}
       <form onsubmit={(event) => {
         event.preventDefault();
-        const value = Number(newSize);
-        if (Number.isFinite(value) && value > 0) void app.saveSettings((n) => n.sizes.push(value));
+        const read = readSize(newSize);
+        if (read.problem !== undefined) {
+          sizeProblem = read.problem;
+          return;
+        }
+        // Lite keeps the list as it is given, and the same size twice stops the list from drawing.
+        void app.saveSettings((n) => {
+          if (!n.sizes.includes(read.mb)) n.sizes.push(read.mb);
+        });
         newSize = "";
       }}>
-        <input class="field add" inputmode="decimal" placeholder="Add a size" aria-label="Add a size in MB" bind:value={newSize} />
+        <input class="field add" inputmode="decimal" placeholder="Add a size" aria-label="Add a size in MB" aria-invalid={!!sizeProblem}
+          aria-describedby={sizeProblem ? "add-size-problem" : undefined} oninput={() => (sizeProblem = "")} bind:value={newSize} />
       </form>
     </div>
+    {#if sizeProblem}<p id="add-size-problem" class="note bad" role="alert">{sizeProblem}</p>{/if}
   </section>
 
   <section>

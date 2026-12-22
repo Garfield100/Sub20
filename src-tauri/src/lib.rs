@@ -24,7 +24,7 @@ use sub20_core::cut::Cut;
 use sub20_core::hardware::Report;
 use sub20_core::history::Entry;
 use sub20_core::job::{EncodeOptions, JobEvent, JobId, JobSpec, Origin, Trim};
-use sub20_core::plan::{self, Plan};
+use sub20_core::plan::Plan;
 use sub20_core::settings::{OutputMode, Settings};
 use sub20_core::watch::{self, Arrival, WatchStatus, Watcher};
 use sub20_core::watched::{WatchedJob, WatchedJobs};
@@ -384,8 +384,13 @@ async fn preview_frame(state: State<'_, AppState>, path: PathBuf, at: f64) -> Co
 /// What a job would do, without doing it. Cheap; the window calls it while
 /// a trim handle is being dragged.
 #[tauri::command]
-fn estimate(info: MediaInfo, trim: Option<Trim>, options: EncodeOptions) -> CommandResult<Plan> {
-    plan::plan(&info, trim, &options).map_err(text)
+fn estimate(
+    state: State<'_, AppState>,
+    info: MediaInfo,
+    trim: Option<Trim>,
+    options: EncodeOptions,
+) -> CommandResult<Plan> {
+    state.engine.estimate(&info, trim, &options).map_err(text)
 }
 
 #[derive(Deserialize)]
@@ -1341,8 +1346,8 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&thumbs_dir)?;
             thumbs::prune_cache(&thumbs_dir, Duration::from_secs(14 * 86_400));
-            // Scratch left over from a crash.
-            let _ = std::fs::remove_dir_all(cache_dir.join("work"));
+            // Scratch and unfinished files left over from a crash.
+            sub20_core::output::clear_strays(&cache_dir.join("work"));
             app.asset_protocol_scope().allow_directory(&thumbs_dir, true)?;
 
             // An FFmpeg shipped inside the app wins over one on PATH, and so

@@ -31,6 +31,8 @@ const software = {
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   sameAs: [GITHUB],
 };
+// Said wherever this page offers a Linux file (owner, 21 December 2026).
+const LINUX_UNTESTED = "Linux is untested: Sub20's automated tests pass on it, but nobody has tried the installed app on a Linux desktop yet.";
 // The questions, written once: the page shows them, and FAQPage tells search engines the same words, in this order.
 // Windows's warning sits third, so the section ends on reassurance (nothing uploaded) and not on the warning the close's
 // Windows button repeats right after it. Keep each question's words as they are; the warning's are the owner's.
@@ -88,7 +90,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
           </article>
           <article class="card card--row card--open span-6">
             <h3>Encodes the video on your graphics card</h3>
-            <p>NVIDIA, AMD and Intel cards do the work; the CPU takes over when a card can't.</p>
+            <p>It can use NVIDIA, AMD and Intel cards, though only NVIDIA has been tried so far. The CPU takes over when a card can't.</p>
             <div class="panel shot"><Shot name="running" alt="Under the video, the trim bar filling from the left: Compressing on the NVIDIA GPU, 42%, about 5 s left" sizes="(min-width: 1280px) 570px, (min-width: 1024px) calc(50vw - 150px), 570px" phone={{ name: "running-narrow", sizes: "calc(100vw - 72px)" }} /></div>
           </article>
         </div>
@@ -101,7 +103,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
         <div class="grid">
           <article class="card card--row card--open span-6">
             <h3>Picks up new clips from your folders</h3>
-            <p>In the desktop app, point Sub20 at the NVIDIA app's or Xbox Game Bar's folder and it picks up each new clip as it lands.</p>
+            <p>In the desktop app, point Sub20 at the NVIDIA app's, Xbox Game Bar's or AMD Adrenalin's folder and it picks up each new clip as it lands.</p>
             <div class="panel shot shot--low"><Shot name="watch" alt="History: the watched folder C:\Users\demo\Videos\NVIDIA, 1 clip done and a Pause link, clutch-1v4-ranked-20mb.mp4, 248 MB to 19.4 MB, with Open and Copy" sizes="(min-width: 1280px) 480px, (min-width: 1024px) calc(50vw - 150px), 480px" phone={{ name: "watch-narrow", sizes: "calc(100vw - 72px)" }} /></div>
           </article>
           <article class="card card--row card--open span-6">
@@ -139,6 +141,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
                   <a class:list={["btn btn--primary", { dl: deb.size }]} href={deb.href}><span>Download for Linux (.deb){deb.size && <span class="downloads__size">, {keep(deb.size)}</span>}</span>{deb.size && <DownloadMark />}</a>
                   <p class="downloads__note">The {keep("64-bit")} package for Ubuntu, Debian and Mint{version}.</p>
                   <p class="downloads__note">Fedora or openSUSE: <a class:list={["link", { dl: rpm.size }]} href={rpm.href}>the .rpm{rpm.size && `, ${keep(rpm.size)}`}{rpm.size && <DownloadMark />}</a>. Any other Linux: <a class:list={["link", { dl: app.size }]} href={app.href}>the AppImage{app.size && `, ${keep(app.size)}`}{app.size && <DownloadMark />}</a>.</p>
+                  <p class="downloads__note">{LINUX_UNTESTED}</p>
                 </div>
               </>
             );
@@ -163,6 +166,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
           <summary>Other systems and downloads</summary>
           <div class="downloads__all">
             <p>Each system has two downloads. <b>Sub20</b> has FFmpeg, the part that does the compressing, built in: take this one. <b>Without FFmpeg</b> is smaller because it leaves FFmpeg out: it uses the one already on your computer, or offers to download it the first time it opens.</p>
+            <p class="downloads__note">{LINUX_UNTESTED}</p>
             <ul class="downloads__list" role="list">
               {ROWS.map((row) => {
                 const full = cell(release, row, false);

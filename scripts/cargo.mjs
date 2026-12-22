@@ -1,6 +1,6 @@
 // Runs cargo with the given arguments, for `npm run check:rust`.
 // On Windows it defaults CARGO_TARGET_DIR to %LOCALAPPDATA%\sub20-target, so every worktree shares one
-// build outside OneDrive (a committed .cargo/config.toml can't name a per-user folder). A set
+// build outside the repo (a committed .cargo/config.toml can't name a per-user folder). A set
 // CARGO_TARGET_DIR wins. The shell embeds dist/ at compile time, so it is built first when missing.
 //
 // Worktrees sharing that folder write the same file names (cargo's hash ignores the workspace path),

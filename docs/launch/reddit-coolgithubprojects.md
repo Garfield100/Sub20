@@ -4,7 +4,7 @@
 Numbers and where they come from: none beyond the README's own description. The clip sizes are from docs/plans/record.md "Performance (P1-T2)" (8 December 2026), if you add the optional line.
 -->
 
-**Status:** draft, not posted. **When:** day 11. A short post: the subreddit is about repositories, so this one is a title and a few lines, with the demo.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21); not on the calendar. A short post: the subreddit is about repositories, so this one is a title and a few lines, with the demo.
 
 ## Rules
 
@@ -25,7 +25,7 @@ Sub20: trim a video and fit it under Discord's upload limit (Rust, Tauri, Svelte
 ```
 [[DEMO]]
 
-Drop a clip in, drag two handles to trim, pick a size, and the result comes out under it, ready to paste into Discord. A Rust engine drives FFmpeg and re-encodes if a result lands over. Tauri 2 and Svelte 5 for the window. MIT, Windows and Linux. [[ARCH]]
+Drop a clip in, drag two handles to trim, pick a size, and the result comes out under it, ready to paste into Discord. A Rust engine drives FFmpeg and re-encodes if a result lands over. Tauri 2 and Svelte 5 for the window. MIT, Windows and Linux. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 
 https://github.com/Y4dd/Sub20
 ```

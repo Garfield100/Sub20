@@ -118,6 +118,7 @@ mod tests {
             elapsed_seconds: 4.0,
             target_mb: Some(20.0),
             replaced_original: false,
+            short_of: None,
         }
     }
 

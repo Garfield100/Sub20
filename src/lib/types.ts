@@ -24,8 +24,10 @@ export interface MediaInfo {
   audioCodec: string | null;
   audioKbps: number | null;
   audioChannels: number | null;
-  /** How many audio tracks; the facts above describe the first. */
+  /** How many audio tracks can be used; the facts above describe the first of them. */
   audioTracks: number;
+  /** The audio tracks that can't be decoded, by their place among the file's. */
+  unreadableAudio: number[];
   /** High dynamic range, turned into ordinary colour when compressed. */
   hdr: "pq" | "hlg" | null;
 }
@@ -86,6 +88,8 @@ export interface JobResult {
   sizeBytes: number;
   originalBytes: number;
   duration: number;
+  /** The length it was to have, when the source gave out clearly before it. The original is kept then. */
+  shortOf: number | null;
   width: number;
   height: number;
   videoKbps: number;

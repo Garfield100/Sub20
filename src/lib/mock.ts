@@ -76,7 +76,7 @@ function info(width: number, height: number, duration: number, fps: number, mb: 
     duration, sizeBytes: mb * 1024 * 1024, hasVideo: true, hasAudio: true, width, height, displayWidth: width,
     displayHeight: height, rotation: 0, fps, videoCodec: codec, pixelFormat: "yuv420p",
     videoKbps: (mb * 8192) / duration - 160, audioCodec: "aac", audioKbps: 160, audioChannels: 2, audioTracks: 1,
-    hdr: null,
+    unreadableAudio: [], hdr: null,
   };
 }
 
@@ -88,6 +88,15 @@ const DEMOS: Demo[] = [
   { name: "birthday-candles.mp4", info: info(1080, 1920, 18.6, 30, 46.2, "h264"), hue: 28 },
   { name: "standup-recording-nov.mkv", info: info(1920, 1080, 1840, 30, 1320, "h264"), hue: 150 },
 ];
+
+// ?sound: the game clip has a third track that can't be read, and the drone's only one can't be.
+if (new URLSearchParams(location.search).has("sound")) {
+  Object.assign(DEMOS[0].info, { hasAudio: false, audioTracks: 0, unreadableAudio: [0] });
+  DEMOS[1].info.unreadableAudio = [2];
+}
+
+// ?short: every source gives out at two fifths of its length, as a copy that stopped does.
+const SHORT = new URLSearchParams(location.search).has("short");
 
 const added = new Map<string, Demo>();
 /** Finished files, for cutting them. */
@@ -146,13 +155,18 @@ function spoken(seconds: number): string {
   return m === 0 ? unit(h, "hour") : `${unit(h, "hour")} ${unit(m, "minute")}`;
 }
 
-export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOptions): Plan {
+/** `encoder` is the FFmpeg encoder that will run, for the cap `Plan::for_encoder` sets in Rust. */
+export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOptions, encoder: string | null = null): Plan {
   const start = trim?.start ?? 0;
   const end = Math.min(trim?.end ?? source.duration, source.duration);
   const duration = end - start;
   const trimmed = !!trim && !(start < 0.02 && source.duration - end < 0.02);
   const total = (options.targetMb * 8192) / duration;
-  let audioKbps = options.audio === "none" ? 0 : options.audioKbps;
+  if (options.audioOnly && !source.hasAudio) {
+    throw source.unreadableAudio.length ? "Sub20 can't read this video's sound, so there is none to save" : "this video has no audio track to extract";
+  }
+  const silent = options.audio === "none" || !source.hasAudio;
+  let audioKbps = silent ? 0 : options.audioKbps;
   const notes: string[] = [];
   // A fixed bitrate ignores the size: no step-down for the sound, no refusal.
   const fixed = options.videoKbps && options.videoKbps > 0 ? options.videoKbps : null;
@@ -178,8 +192,9 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   // Same rule as plan.rs: weighted density, a cap for pictures shrunk under
   // 720p, and the size with the best verdict (good is good enough).
   const RANK: Quality[] = ["sharp", "good", "soft", "rough"];
+  const EFFICIENCY: Record<string, number> = { h264: 1, hevc: 1.5, av1: 1.8 };
+  const efficiency = EFFICIENCY[options.codec];
   const rate = (side: number): Quality => {
-    const efficiency = { h264: 1, hevc: 1.5, av1: 1.8 }[options.codec];
     const megapixels = ((width * side) / short) * ((height * side) / short) / 1e6;
     const density = (kbps * efficiency) / (megapixels * Math.sqrt(Math.min(2, Math.max(0.8, fps / 30))));
     const byBits = density >= 1400 ? 0 : density >= 550 ? 1 : density >= 220 ? 2 : 3;
@@ -201,12 +216,26 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
     const even = (v: number) => Math.max(2, Math.floor(v / 2) * 2);
     [width, height] = [even((width * side) / short), even((height * side) / short)];
   }
+  // What the source justifies, never under what looks sharp (`source_cap`).
+  const from = EFFICIENCY[source.videoCodec ?? ""];
+  let videoKbps = Math.round(video);
+  let expectedBytes = options.targetMb * 1024 * 1024;
+  if (encoder && !fixed && !options.audioOnly && from && source.videoKbps && source.videoKbps > 0) {
+    const headroom = encoder.endsWith("_nvenc") ? 1.5 : 2.5;
+    const justified = source.videoKbps * Math.max(1, from / efficiency) * headroom * (trimmed ? 1.5 : 1);
+    const sharp = 1400 / (efficiency / (((width * height) / 1e6) * Math.sqrt(Math.min(2, Math.max(0.8, fps / 30)))));
+    const cap = Math.ceil(Math.max(justified, sharp));
+    if (cap < videoKbps) {
+      videoKbps = cap;
+      expectedBytes = Math.min(expectedBytes, ((cap + audioKbps) * 1000 / 8) * duration);
+    }
+  }
   return {
     start, duration, trimmed, targetBytes: options.videoKbps ? null : options.targetMb * 1024 * 1024,
-    videoKbps: Math.round(video), audio: options.audio === "none" ? null : options.container === "mp4" ? "aac" : "opus",
+    videoKbps, audio: silent ? null : options.container === "mp4" ? "aac" : "opus",
     audioKbps, width, height, scaled: side < short,
     fpsCap: fps !== source.fps ? fps : null, quality,
-    expectedBytes: options.targetMb * 1024 * 1024, notes,
+    expectedBytes, notes,
   };
 }
 
@@ -231,6 +260,12 @@ const ENCODERS: EncoderStatus[] = (
   device: null,
 }));
 
+/** The encoder a job would run on: the one picked, or the first that works and isn't switched off. */
+const encoderFor = (options: EncodeOptions): string =>
+  options.encoder ??
+  ENCODERS.find((e) => e.codec === options.codec && e.state === "works" && !settings.disabledEncoders.includes(e.name))?.name ??
+  { h264: "libx264", hevc: "libx265", av1: "libsvtav1" }[options.codec];
+
 let history: HistoryEntry[] = [];
 const listeners = new Set<(event: JobEvent) => void>();
 const timers = new Map<string, number>();
@@ -244,12 +279,12 @@ function simulate(id: string, job: CompressRequest, origin: "manual" | "watch" =
   const demo = added.get(job.path)!;
   let plan: Plan;
   try {
-    plan = planFor(demo.info, job.trim, job.options);
+    plan = planFor(demo.info, job.trim, job.options, encoderFor(job.options));
   } catch (error) {
     window.setTimeout(() => emit({ type: "failed", id, error: String(error) }), 300);
     return;
   }
-  const encoder = job.options.codec === "av1" ? "libsvtav1" : `${job.options.codec}_nvenc`;
+  const encoder = encoderFor(job.options);
   const seconds = Math.min(14, 3 + plan.duration / 8);
   const begun = performance.now() + 500;
   emit({ type: "queued", id, input: job.path, origin });
@@ -265,11 +300,12 @@ function simulate(id: string, job: CompressRequest, origin: "manual" | "watch" =
       window.clearInterval(timer);
       timers.delete(id);
       const stem = demo.name.replace(/\.[^.]+$/, "");
-      const replace = settings.outputMode === "replace";
+      const replace = settings.outputMode === "replace" && !SHORT;
       const name = job.outputName?.trim() || (replace ? stem : `${stem}-${job.options.targetMb}mb`);
       const result: JobResult = {
         output: inFolder(VIDEOS, `${name}.${job.options.container}`),
-        sizeBytes: Math.round(plan.expectedBytes * 0.972), originalBytes: demo.info.sizeBytes, duration: plan.duration,
+        sizeBytes: Math.round(plan.expectedBytes * 0.972), originalBytes: demo.info.sizeBytes,
+        duration: plan.duration * (SHORT ? 0.4 : 1), shortOf: SHORT ? plan.duration : null,
         width: plan.width, height: plan.height, videoKbps: plan.videoKbps, audioKbps: plan.audioKbps, encoder,
         hardware: encoder.endsWith("nvenc"), fellBackFrom: null, attempts: 1, elapsedSeconds: seconds,
         targetMb: job.options.targetMb, replacedOriginal: replace,
@@ -425,7 +461,7 @@ export const mockBackend: Backend = {
     const ratio = demo.info.displayWidth / demo.info.displayHeight;
     return paint(demo, at, Math.round(540 * ratio), 540);
   },
-  estimate: async (source, trim, options) => planFor(source, trim, options),
+  estimate: async (source, trim, options) => planFor(source, trim, options, encoderFor(options)),
   compress: async (jobs) =>
     jobs.map((job, index) => {
       const id = `demo-${nextId++}`;

@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sub20_core::encoders::Codec;
+use sub20_core::encoders::{self, Codec};
 use sub20_core::ffmpeg::{self, Tools};
 use sub20_core::job::{AudioChoice, Container, Effort, EncodeOptions, JobEvent, JobSpec, Origin, Trim};
 use sub20_core::settings::{Existing, Originals};
 use sub20_core::watch::{Arrival, Watcher};
-use sub20_core::{probe, thumbs, Engine};
+use sub20_core::{plan, probe, thumbs, Engine};
 
 const MB: u64 = 1024 * 1024;
 
@@ -137,6 +137,51 @@ async fn fits_the_target_and_reports_progress() {
     assert!(events.iter().any(|e| matches!(e, JobEvent::Started { encoder, .. } if encoder == "libx264")));
     assert_eq!(b.engine.history().list().len(), 1);
     no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_that_already_fits_is_not_blown_up_to_the_limit() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("small.mp4");
+    // Noise takes any bitrate it is given, so without the cap the result fills the limit.
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=6,noise=alls=20:allf=t"])
+        .args(["-c:v", "libx264", "-preset", "veryfast", "-b:v", "1500k", "-maxrate", "1500k", "-bufsize", "1500k"])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&input);
+    let made = ffmpeg::run(&mut cmd, Duration::from_secs(300)).await.unwrap();
+    assert!(made.ok, "could not make the test video: {}", made.stderr);
+    let source = probe::probe(&b.tools, &input).await.unwrap();
+    let limit = source.size_bytes * 8;
+    let options = |encoder: &str| EncodeOptions {
+        target_mb: limit as f64 / MB as f64,
+        encoder: Some(encoder.into()),
+        ..EncodeOptions::default()
+    };
+
+    // The window's plan names the capped bitrate as soon as it is known which encoders work.
+    let planned = plan::plan(&source, None, &options("libx264")).unwrap();
+    assert_eq!(b.engine.estimate(&source, None, &options("libx264")).unwrap(), planned);
+    b.engine.hardware(false).await.unwrap();
+    let shown = b.engine.estimate(&source, None, &options("libx264")).unwrap();
+    assert!(shown.video_kbps < planned.video_kbps, "{} of {}", shown.video_kbps, planned.video_kbps);
+
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options("libx264")));
+    let result = done.await.unwrap().expect("the job should succeed");
+    // The headroom is on the video; the encoder's drift gets a tenth.
+    let most = source.size_bytes as f64 * 2.5 * 1.1;
+    assert!((result.size_bytes as f64) < most, "{} bytes from {}", result.size_bytes, source.size_bytes);
+    assert_eq!(result.video_kbps, shown.video_kbps, "the bitrate shown is the bitrate used");
+    let started = b.events.all().into_iter().find_map(|e| match e {
+        JobEvent::Started { video_kbps, .. } => Some(video_kbps),
+        _ => None,
+    });
+    assert_eq!(started, Some(shown.video_kbps));
+
+    // A typed bitrate stays as typed.
+    let typed = EncodeOptions { video_kbps: Some(f64::from(result.video_kbps) * 2.0), ..options("libx264") };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, typed));
+    assert_eq!(done.await.unwrap().expect("the job should succeed").video_kbps, result.video_kbps * 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -385,10 +430,15 @@ async fn stopping_everything_waits_until_no_partial_file_is_left() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(partial_there(), "the encode never started writing");
+    // Meanwhile its path is on record, for the next start if this process were killed now.
+    let work = || std::fs::read_dir(b.root.join("work")).unwrap().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let recorded = std::fs::read_to_string(work()[0].join("partial.txt")).unwrap();
+    assert!(Path::new(&recorded).exists() && recorded.contains(".slow."), "{recorded}");
 
     assert!(b.engine.stop_all(sub20_core::engine::STOP_PATIENCE).await, "every job stopped in time");
     assert_eq!(b.engine.active(), 0);
     no_leftovers(&b.root);
+    assert_eq!(work(), Vec::<PathBuf>::new(), "the records go with the files");
     assert!(!b.root.join("slow-20mb.mp4").exists());
 }
 
@@ -804,6 +854,92 @@ async fn a_microphone_on_its_own_track_is_mixed_in() {
     assert!(loudest < -60.0, "only the silent first track should be kept, loudest sample {loudest} dB");
 }
 
+/// A MOV with two tones on two tracks, of which FFmpeg has no decoder for
+/// those in `unreadable`: made as AAC, then renamed to `apac`, a spatial
+/// format of Apple's.
+async fn make_with_unreadable_sound(tools: &Tools, path: &Path, unreadable: &[usize]) {
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=880:duration=4"])
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+        .args(["-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "could not make the test video: {}", out.stderr);
+
+    let mut bytes = std::fs::read(path).unwrap();
+    let find = |bytes: &[u8], name: &[u8], from: usize| {
+        bytes[from..].windows(name.len()).position(|w| w == name).map(|at| from + at)
+    };
+    // The sound description box: one entry, then its size and name.
+    let mut from = find(&bytes, b"moov", 0).unwrap();
+    for track in 0..2 {
+        let entry = (from..bytes.len() - 4)
+            .find(|&at| bytes[at..].starts_with(b"mp4a") && bytes[at - 8..at - 4] == [0, 0, 0, 1])
+            .expect("a sound track's entry");
+        let esds = find(&bytes, b"esds", entry).expect("its decoder settings");
+        if unreadable.contains(&track) {
+            bytes[entry..entry + 4].copy_from_slice(b"apac");
+            bytes[esds..esds + 4].copy_from_slice(b"dapa");
+        }
+        from = esds + 4;
+    }
+    std::fs::write(path, bytes).unwrap();
+
+    for track in 0..2 {
+        let mut cmd = tools.ffmpeg();
+        cmd.arg("-i").arg(path).args(["-map", &format!("0:a:{track}"), "-f", "null", "-"]);
+        let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+        assert_eq!(out.ok, !unreadable.contains(&track), "track {track}: {}", out.stderr);
+    }
+}
+
+/// Mixing in a track FFmpeg has no decoder for failed the job on the GPU,
+/// then on the CPU, and nothing was saved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sound_track_ffmpeg_cant_decode_is_left_out() {
+    let Some(b) = bench().await else { return };
+    // The encoder is the automatic one, so a GPU must keep the job; Max is
+    // two passes, where only the second has sound.
+    let options = EncodeOptions { target_mb: 2.0, ..Default::default() };
+    let two_pass = EncodeOptions { encoder: Some("libx264".into()), effort: Effort::Max, ..options.clone() };
+    for (name, unreadable, options) in [
+        ("second", &[1][..], &options),
+        ("first", &[0], &options),
+        ("both", &[0, 1], &options),
+        ("two-pass", &[1], &two_pass),
+    ] {
+        let input = b.root.join(format!("{name}.mov"));
+        make_with_unreadable_sound(&b.tools, &input, unreadable).await;
+        let (id, done) = b.engine.submit_and_wait(spec(&input, options.clone()));
+        let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}: {e}"));
+
+        let events: Vec<_> = b.events.all().into_iter().filter(|e| e.id() == id).collect();
+        let started = events.iter().find_map(|e| match e {
+            JobEvent::Started { encoder, .. } => Some(encoder.clone()),
+            _ => None,
+        });
+        assert_eq!(started.as_deref(), Some(result.encoder.as_str()), "{name}: stays on its encoder");
+        assert!(!events.iter().any(|e| matches!(e, JobEvent::Fallback { .. })), "{name}: no hardware failure");
+        assert!(
+            events.iter().any(|e| matches!(e, JobEvent::Log { line, .. } if line.contains("Sub20 can't read"))),
+            "{name}: the log says so"
+        );
+        assert!(result.size_bytes <= 2 * MB);
+
+        let out = probe::probe(&b.tools, &result.output).await.unwrap();
+        if unreadable.len() == 2 {
+            assert!(!out.has_audio && out.has_video, "{name}: the video without sound");
+        } else {
+            assert_eq!(out.audio_tracks, 1, "{name}");
+            let loudest = max_volume(&b.tools, &result.output).await;
+            assert!(loudest > -21.0, "{name}: the other track is heard, loudest sample {loudest} dB");
+        }
+    }
+    no_leftovers(&b.root);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_input_fails_with_a_readable_message() {
     let Some(b) = bench().await else { return };
@@ -914,6 +1050,39 @@ async fn folder_watch_compresses_new_files_and_moves_originals() {
     b.engine.settings().update(|s| s.watch.enabled = false).unwrap();
     watcher.reload();
     assert!(!watcher.status().running);
+}
+
+/// "Delete them" never bins an original whose result holds less than it did.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_watch_keeps_an_original_that_ends_early() {
+    let Some(b) = bench().await else { return };
+    let inbox = b.root.join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    let clip = inbox.join("clip.mp4");
+    make_truncated(&b.tools, &clip, 10, 0.5).await;
+    b.engine
+        .settings()
+        .update(|s| {
+            s.watch.enabled = true;
+            s.watch.folder = Some(inbox.clone());
+            s.watch.originals = Originals::Delete;
+            s.watch.existing = Existing::ProcessExisting;
+            s.watch.stable_seconds = 1;
+            s.watch.poll_seconds = 1;
+            s.watch.compress = true;
+        })
+        .unwrap();
+    let watcher = Watcher::new(b.engine.clone(), &b.root.join("data"), Arc::new(|_| {}));
+    watcher.reload();
+    let deadline = Instant::now() + Duration::from_secs(180);
+    while watcher.status().done + watcher.status().failed == 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(watcher.status().done, 1, "{:?}", watcher.status());
+    assert!(b.engine.history().list()[0].result.short_of.is_some());
+    assert!(clip.exists(), "the original was put in the bin");
+    b.engine.settings().update(|s| s.watch.enabled = false).unwrap();
+    watcher.reload();
 }
 
 /// A watched clip whose job is canceled (Cancel all, a quit, an update) is
@@ -1087,6 +1256,141 @@ async fn a_matroska_result_is_cut_on_a_keyframe() {
     no_leftovers(&b.root);
 }
 
+/// What `make_tagged` writes into a clip.
+const TAGS: [&str; 7] = [
+    "Our street",
+    "+51.5000-000.1200/",
+    "Sam's phone",
+    "At the door",
+    // One comment, its lines like FFmpeg's own.
+    "Filmed by Sam",
+    "Stream #9:9: call Sam",
+    "Error: Sam's number",
+];
+
+/// A clip that says where it was filmed: a title, a location, a comment of
+/// several lines, a name on its sound track and a chapter.
+async fn make_tagged(tools: &Tools, path: &Path) {
+    let [title, location, track, chapter, comment @ ..] = TAGS;
+    let comment = comment.join("\\\n");
+    let tags = path.with_extension("txt");
+    let text = format!(
+        ";FFMETADATA1\ntitle={title}\nlocation={location}\ncomment={comment}\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=4\ntitle={chapter}\n"
+    );
+    std::fs::write(&tags, text).unwrap();
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-f", "ffmetadata", "-i"])
+        .arg(&tags)
+        .args(["-map", "0", "-map", "1", "-map_metadata", "2", "-map_chapters", "2"])
+        .arg("-metadata:s:a:0")
+        .arg(format!("handler_name={track}"))
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "30", "-c:a", "aac"])
+        .arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "could not make the test video: {}", out.stderr);
+    assert_eq!(left_in(tools, path).await, [&TAGS[..], &["a chapter"]].concat(), "the test video has them all");
+}
+
+/// Which of [`TAGS`] a file has, by its bytes (wherever they are) or by
+/// FFprobe (an MP4's location is written in binary), and whether it has a
+/// chapter, named or not.
+async fn left_in(tools: &Tools, path: &Path) -> Vec<&'static str> {
+    let mut cmd = tools.ffprobe();
+    cmd.args(["-v", "error", "-show_format", "-show_streams", "-show_chapters"]).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(30)).await.unwrap();
+    assert!(out.ok && out.stdout.contains("[FORMAT]"), "FFprobe should read {}: {}", path.display(), out.stderr);
+    let bytes = std::fs::read(path).unwrap();
+    let has = |tag: &str| out.stdout.contains(tag) || bytes.windows(tag.len()).any(|w| w == tag.as_bytes());
+    let mut left: Vec<_> = TAGS.into_iter().filter(|tag| has(tag)).collect();
+    if out.stdout.contains("[CHAPTER]") {
+        left.push("a chapter");
+    }
+    left
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_never_says_where_its_source_was_filmed() {
+    let Some(b) = bench().await else { return };
+    for (container, extension) in [(Container::Mp4, "mp4"), (Container::Mkv, "mkv")] {
+        let input = b.root.join(format!("clip.{extension}"));
+        make_tagged(&b.tools, &input).await;
+        let options =
+            EncodeOptions { target_mb: 1.0, encoder: Some("libx264".into()), container, ..Default::default() };
+        let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+        let result = done.await.unwrap().expect("the job should succeed");
+        assert_eq!(left_in(&b.tools, &result.output).await, [""; 0], "{extension} encode");
+
+        // Cut the tagged clip itself: a result from before 0.9.7 is like it.
+        let cut = b.engine.cut_result_with(&input, 0.0, 2.0, |file| std::fs::remove_file(file)).await.unwrap();
+        assert_eq!(cut.output, input);
+        assert_eq!(left_in(&b.tools, &cut.output).await, [""; 0], "{extension} cut");
+    }
+}
+
+/// People paste Copy diagnostics in public, and FFmpeg prints a source's tags
+/// in its log.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_never_says_where_the_source_was_filmed() {
+    let Some(b) = bench().await else { return };
+    for (extension, codec) in [("mp4", &b"avc1"[..]), ("mkv", b"V_MPEG4/ISO/AVC")] {
+        let good = b.root.join(format!("good.{extension}"));
+        make_tagged(&b.tools, &good).await;
+        // The same clip with its picture's codec renamed to none FFmpeg knows, so the job fails.
+        let bad = b.root.join(format!("bad.{extension}"));
+        let mut bytes = std::fs::read(&good).unwrap();
+        for at in (0..bytes.len() - codec.len()).rev() {
+            if bytes[at..].starts_with(codec) {
+                bytes[at + codec.len() - 1] = b'Z';
+            }
+        }
+        std::fs::write(&bad, bytes).unwrap();
+
+        for input in [good, bad] {
+            let options = EncodeOptions { target_mb: 1.0, encoder: Some("libx264".into()), ..Default::default() };
+            let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+            let error = done.await.unwrap().err();
+            assert_eq!(error.is_some(), input.ends_with(format!("bad.{extension}")), "{error:?}");
+
+            let events = b.events.all();
+            let log: Vec<String> = events
+                .iter()
+                .filter(|e| e.id() == id)
+                .filter_map(|e| match e {
+                    JobEvent::Log { line, .. } => Some(line.clone()),
+                    _ => None,
+                })
+                .collect();
+            let report = sub20_core::diagnostics::report(&sub20_core::diagnostics::Facts {
+                app_version: "0",
+                build: "test",
+                system: "test",
+                ffmpeg: None,
+                ffmpeg_problem: None,
+                report: None,
+                settings: &Default::default(),
+                crashes: None,
+                job_log: &log,
+                home: None,
+            });
+            for tag in TAGS {
+                assert!(!report.contains(tag), "{tag:?} is in the report:\n{report}");
+                assert!(!format!("{events:?}").contains(tag), "{tag:?} is in an event");
+            }
+            assert!(report.contains("Stream #0:0") && report.contains("Duration: 00:00:04"), "{report}");
+            match error {
+                // The message ends in FFmpeg's own words, and the log has them.
+                Some(error) => {
+                    let words = error.to_string();
+                    let words = words.rsplit(": ").next().unwrap();
+                    assert!(report.contains(words), "{words:?} isn't in the report:\n{report}");
+                }
+                None => assert!(report.contains("Stream mapping:\n  Stream #0:0 -> #0:0"), "{report}"),
+            }
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_recording_says_what_to_do() {
     let Some(b) = bench().await else { return };
@@ -1124,6 +1428,168 @@ async fn a_source_moved_away_while_waiting_in_line_is_named() {
         error,
         "second.mp4 isn't where it was any more: it was moved, renamed or deleted. Put it back and compress again."
     );
+}
+
+/// A bench whose sink also calls `when_started` as a job's encode is about to
+/// begin: after the source was read, before FFmpeg runs.
+async fn bench_with(when_started: impl Fn(&Path) + Send + Sync + 'static) -> Option<Bench> {
+    let mut b = bench().await?;
+    let (sink, root) = (b.events.clone(), b.root.clone());
+    b.engine = Engine::new(
+        &root.join("data"),
+        &root.join("work"),
+        Vec::new(),
+        Arc::new(move |event: JobEvent| {
+            if matches!(event, JobEvent::Started { .. }) {
+                when_started(&root);
+            }
+            sink.0.lock().unwrap().push(event);
+        }),
+    );
+    Some(b)
+}
+
+/// The job ran FFmpeg once: no second try with CPU decoding, none on the CPU
+/// encoder. Hardware decoding is on in these tests, so a machine without a GPU
+/// has a try to spare too.
+fn tried_once(b: &Bench) {
+    let events = b.events.all();
+    let runs =
+        events.iter().filter(|e| matches!(e, JobEvent::Log { line, .. } if line.contains(" -progress "))).count();
+    let told: Vec<_> = events.iter().filter(|e| !matches!(e, JobEvent::Progress { .. })).collect();
+    assert_eq!(runs, 1, "{told:#?}");
+    assert!(!events.iter().any(|e| matches!(e, JobEvent::Fallback { .. })), "{told:#?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_goes_is_not_tried_again() {
+    let Some(b) = bench_with(|root| std::fs::remove_file(root.join("clip.mp4")).unwrap()).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("clip.mp4 isn't where it was any more"), "{error}");
+    tried_once(&b);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_results_folder_that_goes_is_not_tried_again() {
+    let Some(b) = bench_with(|root| std::fs::remove_dir(root.join("results")).unwrap()).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let job = JobSpec { output_dir: Some(b.root.join("results")), ..spec(&input, options) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("The folder for results"), "{error}");
+    tried_once(&b);
+}
+
+/// The unfinished file is made a link to `/dev/full`, where every write
+/// fails as on a full disk.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_disk_is_not_tried_again() {
+    let fill = |root: &Path| {
+        let scratch = std::fs::read_dir(root.join("work")).unwrap().flatten().next().unwrap().path();
+        let partial = std::fs::read_to_string(scratch.join("partial.txt")).unwrap();
+        std::os::unix::fs::symlink("/dev/full", partial.trim()).unwrap();
+    };
+    let Some(b) = bench_with(fill).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("The disk is full"), "{error}");
+    tried_once(&b);
+    no_leftovers(&b.root);
+}
+
+/// A clip whose file ends at `part` of its bytes, though it still states its
+/// full length: a copy or a download that stopped.
+async fn make_truncated(tools: &Tools, path: &Path, seconds: u32, part: f64) {
+    let whole = path.with_extension("whole.mp4");
+    make_source(tools, &whole, seconds, "640x360").await;
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&whole).args(["-c", "copy", "-movflags", "+faststart"]).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+    std::fs::remove_file(&whole).unwrap();
+    let bytes = std::fs::read(path).unwrap();
+    std::fs::write(path, &bytes[..(bytes.len() as f64 * part) as usize]).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_ends_early_is_never_replaced() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("clip.mp4");
+    make_truncated(&b.tools, &input, 10, 0.5).await;
+    let before = std::fs::read(&input).unwrap();
+
+    let job = JobSpec { replace_original: true, ..spec(&input, EncodeOptions::default()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let result = done.await.unwrap().expect("what can be read is saved");
+    assert!(std::fs::read(&input).is_ok_and(|now| now == before), "the original stays where it was");
+    assert!(!result.replaced_original);
+    assert_eq!(result.output, b.root.join("clip-20mb.mp4"));
+    assert_eq!(result.short_of, Some(10.0));
+    let length = probe::probe(&b.tools, &result.output).await.unwrap().duration;
+    assert!(length < 7.0, "{length}");
+    assert!((result.duration - length).abs() < 0.2, "says {}, is {length}", result.duration);
+
+    // A trim that begins after the last readable frame has nothing to save.
+    let job = JobSpec { trim: Some(Trim { start: 8.0, end: 9.5 }), ..spec(&input, EncodeOptions::default()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("clip.mp4 couldn't be read as a video"), "{error}");
+    no_leftovers(&b.root);
+}
+
+/// On a clip of a few frames FFmpeg's own count of the time written can end at
+/// zero: with SVT-AV1 on one frame, with NVENC on three.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_of_a_few_frames_is_saved() {
+    let Some(b) = bench().await else { return };
+    let report = b.engine.hardware(false).await.unwrap();
+    for frames in [1, 3] {
+        let input = b.root.join(format!("blink{frames}.mp4"));
+        let mut cmd = b.tools.ffmpeg();
+        cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-frames:v"]).args([
+            &frames.to_string(),
+            "-c:v",
+            "libx264",
+        ]);
+        let out = ffmpeg::run(cmd.arg(&input), Duration::from_secs(60)).await.unwrap();
+        assert!(out.ok, "{}", out.stderr);
+        for name in ["libx264", "libsvtav1", "h264_nvenc"] {
+            let encoder = encoders::find(name).unwrap();
+            if !report.works(name) {
+                continue;
+            }
+            let options =
+                EncodeOptions { codec: encoder.codec, encoder: Some(name.into()), ..EncodeOptions::default() };
+            let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+            let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}, {frames} frames: {e}"));
+            assert_eq!(result.short_of, None, "{name}, {frames} frames");
+        }
+    }
+}
+
+/// Few frames a second: FFmpeg's own count of the time written runs seconds
+/// behind there, and isn't taken for a short result.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_clip_is_not_taken_for_a_short_one() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("slow.mp4");
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=1:d=12", "-c:v", "libx264"]);
+    let out = ffmpeg::run(cmd.arg(&input), Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+    let (_, done) = b.engine.submit_and_wait(spec(&input, EncodeOptions::default()));
+    let result = done.await.unwrap().unwrap();
+    assert_eq!((result.short_of, result.duration), (None, 12.0));
 }
 
 #[cfg(unix)]

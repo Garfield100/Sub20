@@ -49,6 +49,7 @@
     const parts = [when(entry.finishedAt)];
     parts.push(codec ? `${CODEC_LABEL[codec]} on the ${engineOf(r.encoder)}` : "sound only");
     if (entry.trimmed) parts.push("trimmed");
+    if (r.shortOf) parts.push("ends early");
     if (entry.origin === "watch") parts.push("from the watched folder");
     return parts.join(", ");
   }
@@ -81,7 +82,7 @@
                   {:else if job.status === "running"}
                     Compressing, {Math.floor(job.percent)}%
                   {:else if job.status === "done" && job.result}
-                    {megabytes(job.result.originalBytes)} to <strong>{megabytes(job.result.sizeBytes)}</strong>
+                    {megabytes(job.result.originalBytes)} to <strong>{megabytes(job.result.sizeBytes)}</strong>{#if job.result.shortOf}, ends early{/if}
                   {:else if job.status === "failed"}
                     {job.error ?? "Couldn't be compressed."}
                   {:else}

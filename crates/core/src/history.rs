@@ -94,6 +94,7 @@ impl History {
             entry.result.output = cut.output.clone();
             entry.result.size_bytes = cut.size_bytes;
             entry.result.duration = cut.duration;
+            entry.result.short_of = None;
             entry.trimmed = true;
             changed = true;
         }
@@ -160,6 +161,7 @@ mod tests {
                 elapsed_seconds: 12.0,
                 target_mb: Some(10.0),
                 replaced_original: false,
+                short_of: None,
             },
         }
     }

@@ -1,6 +1,6 @@
 // The window's keys are written down three times: what `vim()` and its
 // handler in App.svelte answer to, the list KeysSheet shows on "?", and the
-// README's table. This reads all three and fails when they drift apart.
+// table in docs/using-sub20.md. This reads all three and fails when they drift apart.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import { test } from "node:test";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const app = read("./App.svelte");
 const sheet = read("./lib/components/KeysSheet.svelte");
-const readme = read("../README.md");
+const guide = read("../docs/using-sub20.md");
 const timeline = read("./lib/components/Timeline.svelte");
 
 // Aliases vim() takes that neither list shows, on purpose, and Escape (which
@@ -58,9 +58,9 @@ function shown(): Set<string> {
   return keys;
 }
 
-/** The keys in the README's table under "### Keys". */
+/** The keys in the table under "## Keys" in docs/using-sub20.md. */
 function documented(): Set<string> {
-  const section = readme.slice(readme.indexOf("### Keys"));
+  const section = guide.slice(guide.indexOf("## Keys"));
   const rows = section.slice(0, section.indexOf("\n\n", section.indexOf("| --- |"))).split("\n");
   const keys = new Set<string>();
   for (const row of rows.filter((r) => r.startsWith("| ") && !r.startsWith("| Keys") && !r.startsWith("| ---"))) {
@@ -78,14 +78,14 @@ const listed = () => sorted([...handled()].filter((k) => !UNLISTED.includes(k)))
 test("the parsers find each list", () => {
   assert.ok(handled().size > 20, "vim() not found in App.svelte");
   assert.ok(shown().size > 15, "GROUPS not found in KeysSheet.svelte");
-  assert.ok(documented().size > 15, "the key table not found in the README");
+  assert.ok(documented().size > 15, "the key table not found in docs/using-sub20.md");
 });
 
 test("KeysSheet shows every key the window answers to, and no other", () => {
   assert.deepEqual(sorted([...shown()].filter((k) => !HANDLE.includes(k))), listed());
 });
 
-test("the README's table lists every key the window answers to, and no other", () => {
+test("the guide's table lists every key the window answers to, and no other", () => {
   assert.deepEqual(sorted(documented()), listed());
 });
 

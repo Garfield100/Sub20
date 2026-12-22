@@ -1,12 +1,13 @@
 <script lang="ts">
   // The bottom bar: one size, one sentence of options, one action.
   import { app } from "../app.svelte";
-  import { discordTier, plain, sizeName, sizeParts, plural, CODEC_LABEL } from "../format";
+  import { discordTier, plain, readSize, sizeName, sizeParts, plural, CODEC_LABEL } from "../format";
   import { cqAttempt } from "../cq";
   import Icon from "./Icon.svelte";
 
   let picking = $state(false);
   let custom = $state("");
+  let problem = $state("");
   let picker = $state<HTMLElement | null>(null);
   let figure = $state<HTMLButtonElement | null>(null);
   let sizeField = $state<HTMLInputElement | null>(null);
@@ -50,11 +51,11 @@
   });
 
   function setSize(mb: number) {
-    if (!Number.isFinite(mb) || mb <= 0) return;
-    app.options.targetMb = Math.min(51200, mb);
+    app.options.targetMb = mb;
     app.options.videoKbps = null;
     picking = false;
     custom = "";
+    problem = "";
     // The button or field chosen with goes with the picker, so focus goes back to the size.
     figure?.focus();
   }
@@ -124,7 +125,9 @@
         <form
           onsubmit={(event) => {
             event.preventDefault();
-            setSize(Number(custom));
+            const read = readSize(custom);
+            if (read.problem === undefined) setSize(read.mb);
+            else problem = read.problem;
           }}
         >
           <input
@@ -133,10 +136,14 @@
             inputmode="decimal"
             placeholder="Another size"
             aria-label="Another size in MB"
+            aria-invalid={!!problem}
+            aria-describedby={problem ? "size-problem" : undefined}
+            oninput={() => (problem = "")}
             bind:value={custom}
           />
-          <span class="unit">MB</span>
+          {#if !/[a-z]/i.test(custom)}<span class="unit">MB</span>{/if}
         </form>
+        {#if problem}<p id="size-problem" class="bad" role="alert">{problem}</p>{/if}
         <p class="muted">Every result is checked. If one comes out over the limit, it is compressed again until it fits.</p>
       </div>
     {/if}
@@ -346,6 +353,10 @@
 
   .picker p {
     font-size: var(--step--1);
+  }
+
+  .bad {
+    color: var(--bad);
   }
 
   .options {

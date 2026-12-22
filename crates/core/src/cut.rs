@@ -107,6 +107,9 @@ pub fn args(input: &Path, start: f64, end: f64, output: &Path) -> Vec<OsString> 
     a.extend(crate::command::LOCAL_ONLY.map(OsString::from));
     a.extend(["-i".into(), input.as_os_str().to_owned()]);
     a.extend(["-t".into(), format!("{:.3}", end - seek).into()]);
+    // A copy carries over whatever tags its input has. Results made now have none of their source's, and
+    // only those made since Sub20 was opened can be cut (`produced` in the shell), so this is a precaution.
+    a.extend(crate::command::NO_METADATA.map(OsString::from));
     a.extend(["-map", "0", "-c", "copy", "-sn", "-dn"].map(OsString::from));
     if starts_anywhere(output) {
         a.extend(["-movflags", "+faststart"].map(OsString::from));
@@ -192,11 +195,11 @@ mod tests {
         let text = |a: Vec<OsString>| a.iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
         assert_eq!(
             text(args(Path::new("/r/clip-20mb.mp4"), 3.25, 9.5, Path::new("/r/.clip.1.part.mp4"))),
-            "-y -ss 3.250 -protocol_whitelist file -i /r/clip-20mb.mp4 -t 6.250 -map 0 -c copy -sn -dn -movflags +faststart /r/.clip.1.part.mp4"
+            "-y -ss 3.250 -protocol_whitelist file -i /r/clip-20mb.mp4 -t 6.250 -map_metadata -1 -map_chapters -1 -map 0 -c copy -sn -dn -movflags +faststart /r/.clip.1.part.mp4"
         );
         assert_eq!(
             text(args(Path::new("/r/clip-20mb.mkv"), 4.0, 9.5, Path::new("/r/.clip.1.part.mkv"))),
-            "-y -ss 4.500 -protocol_whitelist file -i /r/clip-20mb.mkv -t 5.000 -map 0 -c copy -sn -dn /r/.clip.1.part.mkv"
+            "-y -ss 4.500 -protocol_whitelist file -i /r/clip-20mb.mkv -t 5.000 -map_metadata -1 -map_chapters -1 -map 0 -c copy -sn -dn /r/.clip.1.part.mkv"
         );
         let from_start = text(args(Path::new("/r/a.mkv"), 0.0, 3.0, Path::new("/r/b.mkv")));
         assert!(from_start.starts_with("-y -protocol_whitelist file -i /r/a.mkv -t 3.000 "), "{from_start}");

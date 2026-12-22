@@ -296,7 +296,49 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     }
     let temp = path.with_extension("tmp");
     std::fs::write(&temp, text).ctx(format!("could not write {}", temp.display()))?;
-    std::fs::rename(&temp, path).ctx(format!("could not replace {}", path.display()))
+    patiently(|| std::fs::rename(&temp, path)).ctx(format!("could not replace {}", path.display()))
+}
+
+/// Runs a removal or a rename, trying again for about five seconds while the
+/// file is in use, backing off from 25 ms to 400 ms between tries. On Windows
+/// a file can stay locked for a moment after it is written, or after the
+/// FFmpeg writing it is killed (antivirus and the indexer open new files),
+/// and both then fail with a sharing violation. On a CI runner Defender held
+/// one for over a second. A file that is gone, or a name that is taken, is
+/// final at once.
+// shortcut: it sleeps where it is called, so a caller holding a lock the window's thread wants (the shell's OPENED around the bench) can hold the window up for as long; move those saves to a thread of their own if a lock ever lasts that long.
+pub(crate) fn patiently<T>(attempt: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    patiently_within(5_000, attempt)
+}
+
+/// [`patiently`] with its waiting budget in milliseconds, so a test can give up sooner.
+fn patiently_within<T>(budget_ms: u64, mut attempt: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    use std::io::ErrorKind::{AlreadyExists, NotFound};
+    let mut pause = 25;
+    let mut waited = 0;
+    loop {
+        match attempt() {
+            Err(e) if !matches!(e.kind(), NotFound | AlreadyExists) && waited < budget_ms => {
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+                waited += pause;
+                pause = (pause * 2).min(400);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Opens `path` the way a scanner does, so Windows refuses to rename or
+/// replace it, and lets it go about a second later.
+#[cfg(all(test, windows))]
+pub(crate) fn held_open(path: &Path) -> std::thread::JoinHandle<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let file = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path).unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        drop(file);
+    })
 }
 
 /// Settings in memory plus their file on disk.
@@ -349,6 +391,58 @@ impl SettingsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A removal that fails with `kind` for its first `fails` calls, counting every call.
+    fn flaky(
+        fails: u32,
+        kind: std::io::ErrorKind,
+    ) -> (std::sync::Arc<std::sync::atomic::AtomicU32>, impl Fn() -> std::io::Result<()>) {
+        use std::sync::atomic::Ordering;
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = calls.clone();
+        let remove = move || {
+            if counted.fetch_add(1, Ordering::SeqCst) < fails {
+                Err(std::io::Error::from(kind))
+            } else {
+                Ok(())
+            }
+        };
+        (calls, remove)
+    }
+
+    #[test]
+    fn a_locked_file_is_removed_once_it_is_let_go() {
+        use std::sync::atomic::Ordering;
+        // A killed FFmpeg's output stays locked for a moment on Windows.
+        let (calls, remove) = flaky(3, std::io::ErrorKind::PermissionDenied);
+        let _ = patiently(remove);
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+
+        // Already gone: nothing to wait for.
+        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::NotFound);
+        let _ = patiently(remove);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Locked for good: it gives up once the budget is spent rather than hang the job.
+        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::PermissionDenied);
+        let started = std::time::Instant::now();
+        let _ = patiently_within(100, remove);
+        assert!(calls.load(Ordering::SeqCst) > 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    /// Settings, history, the bench and the watch's memory are all saved this way.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_open_for_a_moment_is_still_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        std::fs::write(&file, "old").unwrap();
+        let held = held_open(&file);
+        write_atomic(&file, "new").unwrap();
+        held.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+    }
 
     #[test]
     fn defaults_are_tidy() {

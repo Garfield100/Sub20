@@ -130,6 +130,91 @@ describe("first run", () => {
 });
 
 describe("a clip from bench to Discord", () => {
+  test("the plan names the bitrate the encode will use", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByRole("button", { name: /birthday-candles/ }).first().click();
+    const planned = page.getByRole("list", { name: "What will come out" });
+    const shows = (text: string) => planned.getByText(text, { exact: true }).waitFor();
+    const setSize = async (mb: string) => {
+      await page.getByRole("button", { name: /size limit/ }).click();
+      await page.getByLabel("Another size in MB").fill(mb);
+      await page.keyboard.press("Enter");
+    };
+    // 46.2 MB in 18.6 s is about 20.2 Mbps, which the graphics card gets 1.5 times of, not 1 GB's 450.
+    await setSize("1024");
+    await shows("H.264, 30.3 Mbps");
+    // The CPU's encoder gets 2.5 times, and the plan follows the encoder switched off in Settings.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: /^H\.264/ }).first().press("Space");
+    await page.keyboard.press("Escape");
+    await shows("H.264, 50.5 Mbps");
+    // Switched on again while the clip compresses: canceled, it shows the graphics card's plan.
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    await page.getByRole("button", { name: /^Cancel/ }).first().waitFor();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: /^H\.264/ }).first().press("Space");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Cancel/ }).first().click();
+    await planned.getByText("Canceled", { exact: true }).waitFor();
+    await shows("H.264, 30.3 Mbps");
+    // A clip that needs the whole size is planned to fill it.
+    await setSize("20");
+    await shows("H.264, 8.7 Mbps");
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("a result cut short by its source says so until it is cut", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&short");
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    const said = page.locator(".status").getByText(/^The result ends 43\.\d s early\./);
+    await said.waitFor({ timeout: 40_000 });
+    await shot(page, "ends-early");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("dialog").getByText(/, ends early$/).first().waitFor();
+    await page.keyboard.press("Escape");
+    // Once cut, its length is the one that was asked for.
+    await page.getByRole("slider", { name: /start/i }).first().press("PageUp");
+    await page.getByRole("button", { name: "Cut", exact: true }).click();
+    await said.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("sound that can't be read is said before and after", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&sound");
+    await page.getByLabel("Start time").waitFor();
+    const facts = (text: string) => page.locator(".stage header").getByText(text).waitFor();
+    await facts("its sound can't be read");
+    const inOptions = async (choose: () => Promise<unknown>) => {
+      await page.locator("button.options").click();
+      await choose();
+      await page.keyboard.press("Escape");
+    };
+    const soundOnly = async () => {
+      await page.getByText("More", { exact: true }).click();
+      await page.getByRole("switch", { name: /^Keep only the sound/ }).press("Space");
+    };
+    await inOptions(soundOnly);
+    await page.locator(".status").getByText("so there is none to save").waitFor();
+    await inOptions(soundOnly);
+    await page.getByRole("list", { name: "What will come out" }).waitFor();
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    const said = "Sub20 can't read this video's sound, so the result has none.";
+    await page.locator(".status").getByText(said).waitFor({ timeout: 40_000 });
+    await shot(page, "sound-lost");
+    // With the sound turned off nobody asked for it, so nothing is said.
+    await inOptions(() => page.getByRole("radio", { name: "None", exact: true }).click());
+    await page.locator(".status").getByText(said).waitFor({ state: "detached" });
+    await inOptions(() => page.getByRole("radio", { name: "AAC", exact: true }).click());
+    // The game clip keeps its two readable tracks, and its result says nothing of the kind.
+    await page.getByRole("button", { name: /clutch-1v4-ranked/ }).first().click();
+    await facts("2 sound tracks, mixed, 1 sound track can't be read");
+    assert.equal(await page.locator(".status").getByText(said).count(), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("adding, trimming by mouse, compressing, the result and Cut", { timeout: 90_000 }, async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();
@@ -458,6 +543,70 @@ describe("a screen reader's path", () => {
     await page.close();
   });
 
+  test("a size typed with a comma or a unit is taken, and one that can't be read is kept and explained", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    const figure = page.locator('button[aria-haspopup="dialog"]');
+    const picker = page.getByRole("dialog", { name: "Size limit" });
+
+    await figure.click();
+    const field = page.getByLabel("Another size in MB");
+    await field.fill("9,5x");
+    await field.press("Enter");
+    const alert = picker.getByRole("alert");
+    assert.match(await alert.innerText(), /can't read that as a size/);
+    assert.equal(await field.inputValue(), "9,5x", "what was typed stays");
+    assert.equal(await field.getAttribute("aria-invalid"), "true");
+    assert.equal(await field.getAttribute("aria-describedby"), await alert.getAttribute("id"));
+    assert.ok(await field.evaluate((e) => e === document.activeElement), "the cursor stays in the field");
+    await shot(page, "size-problem");
+
+    await field.press("Backspace");
+    await alert.waitFor({ state: "detached" });
+    await field.press("Enter");
+    await picker.waitFor({ state: "detached" });
+    assert.match(await figure.innerText(), /9\.5\s*MB/);
+
+    await figure.click();
+    await field.fill("2 gb");
+    await field.press("Enter");
+    await picker.waitFor({ state: "detached" });
+    assert.match(await figure.innerText(), /2\s*GB/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("Settings adds a size typed with a comma, once, and explains one it can't read", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    const field = sheet.getByLabel("Add a size in MB");
+    const added = sheet.getByRole("button", { name: "Remove 9.5 MB" });
+
+    await field.fill("9,5");
+    await field.press("Enter");
+    await added.waitFor();
+    assert.equal(await field.inputValue(), "");
+    await field.fill("9.5 MB");
+    await field.press("Enter");
+    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>(".add")!.value);
+    assert.equal(await added.count(), 1);
+
+    await field.fill("60 GB");
+    await field.press("Enter");
+    const alert = sheet.getByRole("alert");
+    assert.equal(await alert.innerText(), "The largest size is 50 GB.");
+    assert.equal(await field.inputValue(), "60 GB", "what was typed stays");
+    assert.equal(await field.getAttribute("aria-invalid"), "true");
+    assert.equal(await field.getAttribute("aria-describedby"), await alert.getAttribute("id"));
+    await shot(page, "settings-size-problem");
+    await field.fill("60");
+    await alert.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("the size picker offers Discord's four limits, a server boost being 100 MB", async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();
@@ -466,6 +615,20 @@ describe("a screen reader's path", () => {
     await picker.waitFor();
     const presets = await picker.locator("button[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
     assert.deepEqual(presets, ["20 MB, Free", "50 MB, Nitro Basic", "100 MB, Server boost", "1 GB, Nitro"]);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("a result larger than its source doesn't say it is down from it", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    await page.locator('button[aria-haspopup="dialog"]').click();
+    // The mock fills the size, so the 612 MB clip comes out larger at 1 GB.
+    await page.getByRole("dialog", { name: "Size limit" }).getByRole("button", { name: "1 GB, Nitro" }).click();
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    await page.getByRole("button", { name: /^Copy/ }).waitFor({ timeout: 40_000 });
+    assert.match(await page.locator(".result .size").innerText(), /^\s*995 MB\s*$/);
+    assert.equal(await page.locator(".stage [aria-live]").innerText(), "Done: 995 MB.");
     assert.deepEqual(errors, []);
     await page.close();
   });

@@ -36,10 +36,15 @@ pub struct MediaInfo {
     pub audio_codec: Option<String>,
     pub audio_kbps: Option<f64>,
     pub audio_channels: Option<u32>,
-    /// How many audio tracks the file has. OBS and the NVIDIA app can record
-    /// the microphone on a track of its own; the facts above describe track 1.
+    /// How many audio tracks can be used. OBS and the NVIDIA app can record
+    /// the microphone on a track of its own; the facts above describe the
+    /// first of them.
     #[serde(default)]
     pub audio_tracks: u32,
+    /// The audio tracks this FFmpeg has no decoder for, by their place among
+    /// the file's audio tracks. Left out of everything above.
+    #[serde(default)]
+    pub unreadable_audio: Vec<u32>,
     /// High dynamic range, from the video's transfer characteristics.
     #[serde(default)]
     pub hdr: Option<Hdr>,
@@ -65,6 +70,12 @@ impl Hdr {
 }
 
 impl MediaInfo {
+    /// The places of the usable audio tracks among all of them, for `0:a:N`.
+    pub fn sound_tracks(&self) -> Vec<u32> {
+        let all = self.audio_tracks + self.unreadable_audio.len() as u32;
+        (0..all).filter(|track| !self.unreadable_audio.contains(track)).collect()
+    }
+
     /// True for 10-bit and deeper sources.
     pub fn is_high_bit_depth(&self) -> bool {
         self.pixel_format.as_deref().map(|p| ["10", "12", "14", "16"].iter().any(|d| p.contains(d))).unwrap_or(false)
@@ -82,11 +93,47 @@ pub async fn probe(tools: &Tools, path: &Path) -> Result<MediaInfo> {
     if !out.ok {
         return Err(Error::Unreadable(path.to_path_buf(), ffmpeg::tail(&out.stderr, 2)));
     }
-    let mut info = parse(&out.stdout).map_err(|e| Error::Unreadable(path.to_path_buf(), e))?;
+    let root = json(&out.stdout).map_err(|e| Error::Unreadable(path.to_path_buf(), e))?;
+    let mut unreadable = Vec::new();
+    for track in without_decoder(&root) {
+        if !decodes(tools, path, track).await {
+            unreadable.push(track);
+        }
+    }
+    let mut info = read(&root, unreadable).map_err(|e| Error::Unreadable(path.to_path_buf(), e))?;
     if info.size_bytes == 0 {
         info.size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     }
     Ok(info)
+}
+
+/// Whether FFmpeg can decode the start of an audio track. Only a clear "no"
+/// counts: a check that didn't run or finish must not cost a clip its sound.
+// shortcut: only tracks `without_decoder` suspects are tried, so one whose decoder opens and then fails on every packet still fails the job; try every track if that turns up.
+#[cfg(feature = "engine")]
+async fn decodes(tools: &Tools, path: &Path, track: u32) -> bool {
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-v", "error"]).args(crate::command::LOCAL_ONLY).arg("-i").arg(path);
+    cmd.args(["-map", &format!("0:a:{track}"), "-t", "0.1", "-f", "null", "-"]);
+    ffmpeg::run(&mut cmd, Duration::from_secs(15)).await.map_or(true, |out| out.ok)
+}
+
+fn is_kind(stream: &Value, kind: &str) -> bool {
+    stream.get("codec_type").and_then(Value::as_str) == Some(kind)
+}
+
+/// The audio tracks FFprobe gives no sample format for, which is what it does
+/// when it has no decoder for one, such as `apac`. It can name a codec it
+/// can't decode, so the name says nothing. Only a suspicion: `decodes`
+/// settles it.
+#[cfg(any(feature = "engine", test))]
+fn without_decoder(root: &Value) -> Vec<u32> {
+    let streams = root.get("streams").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    (0..)
+        .zip(streams.iter().filter(|s| is_kind(s, "audio")))
+        .filter(|(_, s)| matches!(s.get("sample_fmt").and_then(Value::as_str), None | Some("unknown")))
+        .map(|(track, _)| track)
+        .collect()
 }
 
 fn num(value: &Value) -> Option<f64> {
@@ -133,22 +180,34 @@ fn rotation_of(stream: &Value) -> u32 {
 
 /// Parses FFprobe's JSON. Kept separate from the process call so it can be
 /// tested with canned output.
-pub fn parse(json: &str) -> std::result::Result<MediaInfo, String> {
-    let root: Value = serde_json::from_str(json).map_err(|e| format!("FFprobe output was not JSON ({e})"))?;
+pub fn parse(text: &str) -> std::result::Result<MediaInfo, String> {
+    read(&json(text)?, Vec::new())
+}
+
+fn json(text: &str) -> std::result::Result<Value, String> {
+    serde_json::from_str(text).map_err(|e| format!("FFprobe output was not JSON ({e})"))
+}
+
+fn read(root: &Value, unreadable_audio: Vec<u32>) -> std::result::Result<MediaInfo, String> {
     let empty = Vec::new();
     let streams = root.get("streams").and_then(Value::as_array).unwrap_or(&empty);
     let format = root.get("format").cloned().unwrap_or(Value::Null);
 
-    let is_kind = |s: &Value, kind: &str| s.get("codec_type").and_then(Value::as_str) == Some(kind);
     let is_cover = |s: &Value| s.pointer("/disposition/attached_pic").and_then(Value::as_i64) == Some(1);
 
     let video = streams.iter().find(|s| is_kind(s, "video") && !is_cover(s));
-    let audio = streams.iter().find(|s| is_kind(s, "audio"));
+    let sound: Vec<&Value> = (0..)
+        .zip(streams.iter().filter(|s| is_kind(s, "audio")))
+        .filter(|(track, _)| !unreadable_audio.contains(track))
+        .map(|(_, s)| s)
+        .collect();
+    let audio = sound.first().copied();
 
     let mut info = MediaInfo {
         has_video: video.is_some(),
         has_audio: audio.is_some(),
-        audio_tracks: streams.iter().filter(|s| is_kind(s, "audio")).count() as u32,
+        audio_tracks: sound.len() as u32,
+        unreadable_audio,
         size_bytes: format.get("size").and_then(num).map(|v| v as u64).unwrap_or(0),
         ..MediaInfo::default()
     };
@@ -194,7 +253,11 @@ pub fn parse(json: &str) -> std::result::Result<MediaInfo, String> {
     }
 
     if !info.has_video && !info.has_audio {
-        return Err("it has no video or audio streams".into());
+        return Err(if info.unreadable_audio.is_empty() {
+            "it has no video or audio streams".into()
+        } else {
+            "it has no video, and FFmpeg can't decode its sound".into()
+        });
     }
     Ok(info)
 }
@@ -246,6 +309,36 @@ mod tests {
         assert_eq!(with("bt709"), None);
         // An NVIDIA app recording: 10-bit is not HDR by itself.
         assert_eq!(with("unknown"), None);
+    }
+
+    #[test]
+    fn a_track_without_a_decoder_is_left_out() {
+        // The first is what FFprobe 9 says of a track marked `apac`.
+        let root = json(
+            r#"{
+          "streams": [
+            {"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"sample_fmt":null},
+            {"codec_type":"audio","codec_name":"apple_apac","bit_rate":"400000","channels":4},
+            {"codec_type":"audio","codec_name":"aac","sample_fmt":"fltp","bit_rate":"192000","channels":2},
+            {"codec_type":"audio","sample_fmt":"unknown","channels":4},
+            {"codec_type":"audio","codec_name":"aac","sample_fmt":"fltp","bit_rate":"96000","channels":1}
+          ],
+          "format": {"duration":"30.0","size":"150000000"}
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(without_decoder(&root), [0, 2]);
+        let info = read(&root, vec![0, 2]).unwrap();
+        assert!(info.has_audio);
+        assert_eq!((info.audio_tracks, info.sound_tracks()), (2, vec![1, 3]));
+        assert_eq!((info.audio_codec.as_deref(), info.audio_channels), (Some("aac"), Some(2)), "the first usable one");
+
+        let silent = read(&root, vec![0, 1, 2, 3]).unwrap();
+        assert!(!silent.has_audio);
+        assert_eq!((silent.audio_tracks, silent.sound_tracks().len()), (0, 0));
+
+        let sound_alone = json(r#"{"streams":[{"codec_type":"audio","codec_name":"apple_apac"}]}"#).unwrap();
+        assert!(read(&sound_alone, vec![0]).unwrap_err().contains("can't decode its sound"));
     }
 
     #[test]

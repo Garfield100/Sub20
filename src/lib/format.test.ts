@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { DISCORD_TIERS, NAME_TAIL, baseName, bitrate, clock, discordTier, engineOf, folderOf, megabytes, nameParts, parseClock, plain, plural, remaining, resolution, sizeName, sizeParts, span } from "./format.ts";
+import { DISCORD_TIERS, NAME_TAIL, baseName, bitrate, clock, discordTier, engineOf, folderOf, megabytes, nameParts, parseClock, plain, plural, readSize, remaining, resolution, sizeName, sizeParts, span } from "./format.ts";
 
 describe("clock", () => {
   it("formats minutes and hours with rounded tenths", () => {
@@ -53,6 +53,10 @@ describe("span", () => {
     assert.equal(span(60), "1 min");
     assert.equal(span(3600), "1 h");
   });
+
+  it("shows zero for negative and non-finite lengths", () => {
+    for (const length of [-1, -3600, NaN, Infinity, -Infinity]) assert.equal(span(length), "0 s", String(length));
+  });
 });
 
 describe("remaining", () => {
@@ -68,6 +72,10 @@ describe("remaining", () => {
     assert.equal(remaining(90), "about 2 min left");
     assert.equal(remaining(3600), "about 1 h left");
     assert.equal(remaining(4800), "about 1.3 h left");
+  });
+
+  it("reads negative and non-finite times as zero", () => {
+    for (const time of [-1, -3600, NaN, Infinity, -Infinity]) assert.equal(remaining(time), "a few seconds left", String(time));
   });
 });
 
@@ -112,6 +120,30 @@ describe("plain", () => {
     assert.equal(plain(100, 2), "100", "zeros before the point stay");
     assert.equal(plain(1.5, 2), "1.5");
     assert.equal(plain(0.1 + 0.2), "0.3", "float noise is rounded away");
+  });
+});
+
+describe("readSize", () => {
+  it("takes a point or a comma, and MB or GB after it", () => {
+    for (const [text, mb] of [
+      ["9.5", 9.5], ["9,5", 9.5], [" 20 ", 20], [".5", 0.5], [",5", 0.5], ["9.", 9], ["0,125", 0.125], ["1.125", 1.125],
+      ["20MB", 20], ["9,5 mb", 9.5], ["1 GB", 1024], ["1,5gb", 1536], ["1024", 1024], ["50 GB", 51200],
+    ] as const) assert.deepEqual(readSize(text), { mb }, JSON.stringify(text));
+  });
+
+  it("says what is wrong with anything else", () => {
+    for (const text of ["", "words", "-5", "1.2.3", "1,000,000", "20 KB", "1e3", "0x10", "Infinity", ".", "MB", "20 30"]) {
+      assert.match(readSize(text).problem ?? "", /^Sub20 can't read that as a size\./, JSON.stringify(text));
+    }
+    assert.match(readSize("0").problem ?? "", /more than 0/);
+    assert.match(readSize("0,0 GB").problem ?? "", /more than 0/);
+    assert.match(readSize("51201").problem ?? "", /largest size is 50 GB/);
+    assert.match(readSize("51 GB").problem ?? "", /largest size is 50 GB/);
+  });
+
+  it("asks when a comma could mean thousands", () => {
+    assert.equal(readSize("1,024").problem, "1,024 could mean 1024 or 1.024. Type it without a comma.");
+    assert.equal(readSize("1,500 MB").problem, "1,500 could mean 1500 or 1.500. Type it without a comma.");
   });
 });
 

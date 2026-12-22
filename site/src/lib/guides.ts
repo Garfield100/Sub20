@@ -10,15 +10,15 @@ export const GUIDES = [
   },
   {
     slug: "file-too-large",
-    title: "Discord says your file is too large: what to do",
-    summary: "Discord's limits, and three ways to get a clip under them.",
-    checked: "2026-11-15",
+    title: "Discord file too large? What the limit is, and how to fit it",
+    summary: "Discord's limits, what changed in August 2026, and three ways to get a clip under them.",
+    checked: "2026-12-21",
   },
   {
     slug: "nvidia-instant-replay",
-    title: "Send an NVIDIA Instant Replay clip on Discord",
-    summary: "Where the NVIDIA app saves clips, and how to send one with your microphone in it.",
-    checked: "2026-11-22",
+    title: "NVIDIA Instant Replay clip too big for Discord",
+    summary: "How big the clips are, where the NVIDIA app saves them, and how to send one with your microphone in it.",
+    checked: "2026-12-21",
   },
   {
     slug: "iphone-video",
@@ -28,8 +28,8 @@ export const GUIDES = [
   },
   {
     slug: "hevc",
-    title: "Why your HEVC video may not play on Discord",
-    summary: "What HEVC is, why Discord may not play it, and which format plays everywhere.",
-    checked: "2026-11-15",
+    title: "Does Discord support HEVC (H.265)? Yes, but not on every device",
+    summary: "Why a video plays for some people and not others, and which format plays everywhere.",
+    checked: "2026-12-21",
   },
 ] as const;

@@ -1,13 +1,12 @@
 // Cuts the demo from what capture.mts recorded, then compresses each cut with Sub20 itself.
 //
-//   node scripts/demo/cut.mts CAP OUT [--layouts wide,narrow] [--gif]
+//   node scripts/demo/cut.mts CAP OUT [--layouts wide,narrow]
 //
 // For each layout: the frames are composed here (sharp, from the site's dependencies) at the cut's
 // size, written losslessly through FFmpeg, then compressed by `cargo run --example compress` to
 // OUT/demo-<layout>.mp4 (site/src/assets/demo/): the whole window, then a cross-fade into the chat
 // (the owner's pick of three, P4-T5). It loops: it ends by fading into its first frame, which is the
-// poster (window.webp). --gif also turns the wide cut into OUT/demo.gif for the README (docs/demo.gif;
-// GitHub plays no video from the repository; a GIF it does, with its own pause).
+// poster (window.webp). readme.mts makes the README's GIFs from the same composed frames.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -16,10 +15,10 @@ import type { Layout, Recording } from "./capture.mts";
 import { FPS } from "./capture.mts";
 
 const root = resolve(import.meta.dirname, "../..");
-const sharp = createRequire(join(root, "site/package.json"))("sharp") as typeof import("sharp");
+export const sharp = createRequire(join(root, "site/package.json"))("sharp") as typeof import("sharp");
 
 /** The cut's size, and what Sub20 is asked for: the short side kept, and the size it must fit. */
-const OUTPUT: Record<Layout, { width: number; height: number; mb: number }> = {
+const OUTPUT: Record<"wide" | "narrow", { width: number; height: number; mb: number }> = {
   wide: { width: 1920, height: 720, mb: 1.2 },
   narrow: { width: 700, height: 750, mb: 0.7 },
 };
@@ -67,8 +66,7 @@ function timeline(segs: Segment[]) {
 }
 
 /** A frame at the output size, as raw RGB. */
-async function view(file: string, layout: Layout): Promise<Buffer> {
-  const { width: ow, height: oh } = OUTPUT[layout];
+async function view(file: string, ow: number, oh: number): Promise<Buffer> {
   return sharp(file).resize(ow, oh, { fit: "fill", kernel: "lanczos3" }).removeAlpha().raw().toBuffer();
 }
 
@@ -81,7 +79,8 @@ function mix(a: Buffer, b: Buffer, k: number): Buffer {
   return out;
 }
 
-async function cut(cap: string, outDir: string, layout: Layout): Promise<string> {
+/** The whole story and its chat beat at `ow`x`oh`, lossless; returns the file and its length in seconds. */
+export async function compose(cap: string, outDir: string, layout: Layout, ow: number, oh: number): Promise<{ lossless: string; total: number }> {
   const dir = join(cap, layout);
   const rec: Recording = JSON.parse(readFileSync(join(dir, "window.json"), "utf8"));
   const chatRec: Recording = JSON.parse(readFileSync(join(dir, "chat.json"), "utf8"));
@@ -95,8 +94,7 @@ async function cut(cap: string, outDir: string, layout: Layout): Promise<string>
   const windowEnd = line.total;
   const total = windowEnd + chatHold + back;
   const frames = Math.round(total * FPS);
-  const { width: ow, height: oh } = OUTPUT[layout];
-  const first = await view(rec.frames[0].file, layout);
+  const first = await view(rec.frames[0].file, ow, oh);
 
   mkdirSync(outDir, { recursive: true });
   const lossless = join(outDir, `demo-${layout}.mkv`);
@@ -105,16 +103,16 @@ async function cut(cap: string, outDir: string, layout: Layout): Promise<string>
   const done = new Promise<void>((ok, fail) => ffmpeg.on("close", (code) => (code === 0 ? ok() : fail(new Error(`ffmpeg exited ${code}`)))));
   const write = (b: Buffer) => new Promise<void>((ok) => (ffmpeg.stdin.write(b) ? ok() : ffmpeg.stdin.once("drain", ok)));
 
-  const lastWindow = await view(frameAt(rec, segs.at(-1)!.to), layout);
+  const lastWindow = await view(frameAt(rec, segs.at(-1)!.to), ow, oh);
   try {
   for (let i = 0; i < frames; i++) {
     const t = i / FPS;
     let frame: Buffer;
     if (t < windowEnd) {
-      frame = await view(frameAt(rec, line.source(t)), layout);
+      frame = await view(frameAt(rec, line.source(t)), ow, oh);
     } else {
       const c = t - windowEnd;
-      const chat = await view(frameAt(chatRec, chatFrom + Math.min(c, chatHold)), layout);
+      const chat = await view(frameAt(chatRec, chatFrom + Math.min(c, chatHold)), ow, oh);
       frame = c < into ? mix(lastWindow, chat, ease(c / into)) : chat;
       if (c > chatHold) frame = mix(frame, first, ease((c - chatHold) / back));
     }
@@ -126,7 +124,12 @@ async function cut(cap: string, outDir: string, layout: Layout): Promise<string>
   }
   ffmpeg.stdin.end();
   await done;
+  return { lossless, total };
+}
 
+async function cut(cap: string, outDir: string, layout: keyof typeof OUTPUT): Promise<string> {
+  const { width: ow, height: oh } = OUTPUT[layout];
+  const { lossless, total } = await compose(cap, outDir, layout, ow, oh);
   // Compressed by Sub20 itself: the engine's example, at the cut's own size, aimed at the size it must fit.
   const short = Math.min(ow, oh);
   const run = spawnSync("node", ["scripts/cargo.mjs", "run", "-q", "--release", "-p", "sub20-core", "--example", "compress", "--",
@@ -141,19 +144,10 @@ async function cut(cap: string, outDir: string, layout: Layout): Promise<string>
   return final;
 }
 
-/** The README's GIF from a wide cut: 880px wide (the README's width), 15 frames a second, its own palette. */
-function gif(mp4: string, out: string) {
-  const filter = "fps=15,scale=880:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle";
-  const run = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", mp4, "-filter_complex", filter, "-loop", "0", out], { encoding: "utf8" });
-  if (run.status !== 0) throw new Error(run.stderr);
-  console.log(`README GIF: ${(statSync(out).size / 1024).toFixed(0)} KiB`);
-}
-
 if (import.meta.main) {
   const [cap, out, ...rest] = process.argv.slice(2);
-  if (!cap || !out) throw new Error("usage: node scripts/demo/cut.mts CAP OUT [--layouts wide,narrow] [--gif]");
+  if (!cap || !out) throw new Error("usage: node scripts/demo/cut.mts CAP OUT [--layouts wide,narrow]");
   const i = rest.indexOf("--layouts");
-  const layouts = (i >= 0 ? rest[i + 1] : "wide,narrow").split(",") as Layout[];
+  const layouts = (i >= 0 ? rest[i + 1] : "wide,narrow").split(",") as (keyof typeof OUTPUT)[];
   for (const layout of layouts) await cut(cap, out, layout);
-  if (rest.includes("--gif")) gif(join(out, "demo-wide.mp4"), join(out, "demo.gif"));
 }

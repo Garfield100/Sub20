@@ -542,6 +542,8 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
         }
         shared.in_flight.lock().expect("flight lock").remove(&k);
         let outcome = match &result {
+            // Cut short by its source: the original stays, as it holds more.
+            Ok(result) if originals == Originals::Delete && result.short_of.is_some() => Outcome::Done,
             Ok(result) => {
                 let to_bin = |file: &Path| trash::delete(file).map_err(std::io::Error::other);
                 if let Err(e) = put_away(&path, &result.output, originals, to_bin) {

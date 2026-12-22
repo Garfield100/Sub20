@@ -118,7 +118,7 @@ A board with the columns **Under way**, **Next**, **Later** and **Done**, and a 
 | Column | Cards |
 | --- | --- |
 | Under way | (empty at launch; 1.0.0 is the release) |
-| Next | Package managers: winget, Scoop, Flathub and the AUR, one at a time. A notice when a manual batch finishes. SVT-AV1 lands low on large clips: it gives quality away. Paste to add: Ctrl+V adds the files on the clipboard. Undo for Remove, Clear finished and deleting a profile. Show the filmstrip's frame while a handle is dragged, instead of seeking on every move |
+| Next | Package managers: winget, Scoop, Flathub and the AUR, one at a time. A notice when a manual batch finishes. Paste to add: Ctrl+V adds the files on the clipboard. Undo for Remove, Clear finished and deleting a profile. Show the filmstrip's frame while a handle is dragged, instead of seeking on every move |
 | Later | Pick the sound tracks per clip. A top-level "Compress with Sub20" on Windows 11. A "Send to" shortcut. A spoiler toggle, if Discord confirms the `SPOILER_` prefix. Editing beyond one trim. The window's words in one place, ready to translate |
 | Done | 1.0.0 |
 
@@ -135,7 +135,7 @@ npm run stats
 npm run stats -- --since 2026-12-20
 ```
 
-It makes one set of calls (the repository, its releases, its issues, and discussions when a token is available) and never polls or retries; if GitHub refuses a call, it stops and says when the limit resets. A token (`GITHUB_TOKEN`, or the one `gh` holds) is only needed for discussions. Downloads are GitHub's own counts; the update feed (`latest.json`), the signatures and the checksums are counted apart from the installers, since the update check reads them. The `ffmpeg-…` pre-release is the app's own FFmpeg download, and its "installers" include its source archives and build scripts. Run it on the calendar's day 14, and after.
+It makes one set of calls (the repository, its releases, its issues, and discussions when a token is available) and never polls or retries; if GitHub refuses a call, it stops and says when the limit resets. A token (`GITHUB_TOKEN`, or the one `gh` holds) is only needed for discussions. Downloads are GitHub's own counts; the update feed (`latest.json`), the signatures and the checksums are counted apart from the installers, since the update check reads them. The `ffmpeg-…` pre-release is the app's own FFmpeg download, and its "installers" include its source archives and build scripts. Run it for the calendar's look back on Thursday 25 February 2027, and whenever you want to know.
 
 ## Opening the five issues
 

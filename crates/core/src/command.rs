@@ -271,6 +271,13 @@ const SVT_AV1_UNDERSHOOT: u32 = 5;
 /// network or other files; a source is always a local file.
 pub const LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file"];
 
+/// On every output, encoded or cut: none of the source's tags (the file's or
+/// a track's) and none of its chapters. FFmpeg copies them by default, and a
+/// clip can say where it was filmed, in a result made to be posted. Playback
+/// needs none of them: the filters turn the picture, and its colour isn't
+/// kept in tags.
+pub const NO_METADATA: [&str; 4] = ["-map_metadata", "-1", "-map_chapters", "-1"];
+
 /// Seconds between keyframes in a result. A result is cut by copying its
 /// packets (`cut`), and a copy can only start on a keyframe; the encoders'
 /// own default (250 frames, over 8 seconds at 30 fps) made that cut too
@@ -286,25 +293,29 @@ fn keyframe_interval(args: &EncodeArgs) -> u32 {
 }
 
 /// Where the sound comes from: every audio track mixed into one, or the first.
+/// Those FFmpeg can't decode don't count: mapping one stops the whole job.
 ///
 /// Each track is made stereo first (a mono microphone lands in the middle),
 /// then they are summed at full volume: `amix` would otherwise divide each by
 /// the number of tracks, and the game would come out quieter than it was.
 /// The limiter catches the peaks the sum pushes over full scale.
 fn audio_input(args: &EncodeArgs, required: bool) -> Vec<String> {
-    let tracks = args.info.audio_tracks;
-    if !args.options.mix_audio || tracks < 2 {
-        let first = if required { "0:a:0" } else { "0:a:0?" };
-        return vec!["-map".into(), first.into()];
+    let tracks = args.info.sound_tracks();
+    if !args.options.mix_audio || tracks.len() < 2 {
+        let first = tracks.first().unwrap_or(&0);
+        return vec!["-map".into(), format!("0:a:{first}{}", if required { "" } else { "?" })];
     }
     let mut graph = String::new();
-    for i in 0..tracks {
+    for i in &tracks {
         graph.push_str(&format!("[0:a:{i}]aformat=channel_layouts=stereo[a{i}];"));
     }
-    for i in 0..tracks {
+    for i in &tracks {
         graph.push_str(&format!("[a{i}]"));
     }
-    graph.push_str(&format!("amix=inputs={tracks}:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mix]"));
+    graph.push_str(&format!(
+        "amix=inputs={}:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mix]",
+        tracks.len()
+    ));
     vec!["-filter_complex".into(), graph, "-map".into(), "[mix]".into()]
 }
 
@@ -352,6 +363,7 @@ pub fn build(args: &EncodeArgs) -> Vec<OsString> {
     if plan.trimmed {
         a.push("-t").push(seconds(plan.duration));
     }
+    a.extend(NO_METADATA);
 
     if args.options.audio_only {
         a.extend(audio_input(args, true));
@@ -501,7 +513,10 @@ mod tests {
     fn x264_with_trim_scale_and_fps_cap() {
         let options = EncodeOptions { target_mb: 8.0, max_fps: Some(30.0), ..Default::default() };
         let cmd = render(&source(), Some(Trim { start: 5.0, end: 35.0 }), &options, "libx264", Pass::Single);
-        assert!(cmd.starts_with("-y -ss 5.000 -protocol_whitelist file -i /in/clip.mov -t 30.000 -map 0:V:0"), "{cmd}");
+        assert!(
+            cmd.starts_with("-y -ss 5.000 -protocol_whitelist file -i /in/clip.mov -t 30.000 -map_metadata"),
+            "{cmd}"
+        );
         assert!(cmd.contains("-vf fps=fps=30 "), "{cmd}");
         assert!(
             cmd.contains("-c:v libx264 -pix_fmt yuv420p -profile:v high -b:v 2057k -maxrate 2468k -bufsize 4114k"),
@@ -510,6 +525,22 @@ mod tests {
         assert!(cmd.contains("-preset faster -tune film"), "{cmd}");
         assert!(cmd.contains("-map 0:a:0? -c:a aac -b:a 128k"), "{cmd}");
         assert!(cmd.ends_with("-movflags +faststart -progress pipe:1 -nostats /out/clip.mp4"), "{cmd}");
+    }
+
+    #[test]
+    fn no_command_copies_the_sources_tags_or_chapters() {
+        let audio_only = EncodeOptions { audio_only: true, ..Default::default() };
+        let mkv = EncodeOptions { container: Container::Mkv, ..Default::default() };
+        for (options, pass) in [
+            (EncodeOptions::default(), Pass::Single),
+            (EncodeOptions::default(), Pass::First),
+            (EncodeOptions::default(), Pass::Second),
+            (mkv, Pass::Single),
+            (audio_only, Pass::Single),
+        ] {
+            let cmd = render(&source(), None, &options, "libx264", pass);
+            assert!(cmd.contains(" -i /in/clip.mov -map_metadata -1 -map_chapters -1 "), "{pass:?}: {cmd}");
+        }
     }
 
     #[test]
@@ -688,5 +719,16 @@ mod tests {
         // One track: nothing to mix.
         let cmd = render(&source(), None, &EncodeOptions::default(), "libx264", Pass::Single);
         assert!(!cmd.contains("-filter_complex"), "{cmd}");
+
+        // A track FFmpeg can't decode is never mapped, wherever it is.
+        let gap = MediaInfo { audio_tracks: 2, unreadable_audio: vec![1], ..source() };
+        let cmd = render(&gap, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains("[a0][a2]amix=inputs=2:") && !cmd.contains("0:a:1"), "{cmd}");
+        let second = MediaInfo { unreadable_audio: vec![0], ..source() };
+        let cmd = render(&second, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains("-map 0:a:1? -c:a aac") && !cmd.contains("-filter_complex"), "{cmd}");
+        let none = MediaInfo { has_audio: false, audio_tracks: 0, unreadable_audio: vec![0], ..source() };
+        let cmd = render(&none, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains(" -an ") && !cmd.contains("0:a:"), "{cmd}");
     }
 }

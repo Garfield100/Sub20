@@ -15,6 +15,22 @@ pub struct Situation<'a> {
     pub out_dir: &'a Path,
 }
 
+/// Whether a failed encode failed for a reason no other encoder or decoder
+/// can help with: the source or the results folder gone or refused, or a full
+/// disk. The files are asked about a refusal, because "Permission denied" can
+/// also be the graphics card's.
+pub fn not_the_encoders(error: &Error, at: &Situation) -> bool {
+    let lower = error.to_string().to_lowercase();
+    !at.input.exists()
+        || !at.out_dir.is_dir()
+        || disk_full(error, &lower)
+        || (not_allowed(error, &lower)
+            && (lower.contains(".part.")
+                || lower.contains("opening output")
+                || !can_write(at.out_dir)
+                || std::fs::File::open(at.input).is_err()))
+}
+
 /// The message the window shows for a failed job.
 pub fn explain(error: &Error, at: &Situation) -> String {
     let name = at
@@ -217,6 +233,27 @@ mod tests {
         let message = say(Error::Encode("Permission denied".into()), &b);
         std::fs::set_permissions(&b.out, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(message.starts_with("Sub20 isn't allowed to save in"), "{message}");
+    }
+
+    #[test]
+    fn only_a_failure_that_would_repeat_stops_the_fallback() {
+        let b = bench();
+        let theirs = |words: &str| {
+            !not_the_encoders(&Error::Encode(words.into()), &Situation { input: &b.input, out_dir: &b.out })
+        };
+        assert!(!theirs("Error writing trailer: No space left on device"));
+        assert!(!theirs("Error opening output files: Permission denied"));
+        assert!(!theirs("/out/.clip.1234abcd.part.mp4: Permission denied"));
+
+        assert!(theirs("[h264_nvenc @ 0x1] Cannot load libcuda.so.1"));
+        assert!(theirs("[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)"));
+        // The graphics card's own refusal (VAAPI without the render group).
+        assert!(theirs("Failed to set value '/dev/dri/renderD128' for option 'vaapi_device': Permission denied"));
+        // A hardware decoder can trip over what the CPU's reads.
+        assert!(theirs("Error while decoding stream #0:0: Invalid data found when processing input"));
+
+        std::fs::remove_file(&b.input).unwrap();
+        assert!(!theirs("anything at all"));
     }
 
     #[test]

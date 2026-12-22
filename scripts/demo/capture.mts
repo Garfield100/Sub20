@@ -7,11 +7,11 @@
 //
 //   node scripts/demo/capture.mts OUT
 //
-// writes OUT/<layout>/ for each layout (wide: the hero's 1440x540, narrow: the phone's 560x600):
+// writes OUT/<layout>/ for each of the site's layouts (wide: the hero's 1440x540, narrow: the phone's 560x600):
 //   window/*.jpg and window.json   the story's frames, a frame every 1/30 s, with the moments it passes (beats)
 //   poster.png                     the first frame, as a still (the site's window.webp or window-narrow.webp)
 //   chat/*.jpg and chat.json       the chat beat on the site's ground
-// cut.mts turns those into the demo.
+// cut.mts turns those into the site's demo, and readme.mts into the README's.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright-core";
@@ -20,6 +20,8 @@ import { start, stop, open } from "../../e2e/harness.mts";
 export const LAYOUTS = {
   wide: { width: 1440, height: 540 },
   narrow: { width: 560, height: 600 },
+  /** The desktop app's smallest window, for the README, whose column is 838px wide. */
+  readme: { width: 900, height: 620 },
 } as const;
 export type Layout = keyof typeof LAYOUTS;
 /** The screens' pixel ratio: the site shows the window at up to 1120px, so 2x covers a 2x display. */
@@ -41,7 +43,7 @@ export interface Recording {
 }
 
 /** The page's clock, stopped, and a frame taken each time it is moved on by 1/FPS s. */
-async function recorder(page: Page, dir: string) {
+export async function recorder(page: Page, dir: string) {
   mkdirSync(dir, { recursive: true });
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
@@ -71,10 +73,10 @@ async function recorder(page: Page, dir: string) {
     },
   };
 }
-type Recorder = Awaited<ReturnType<typeof recorder>>;
+export type Recorder = Awaited<ReturnType<typeof recorder>>;
 
 /** A pointer drawn in the page, since a headless browser draws none: it follows the mouse's events. */
-async function drawPointer(page: Page) {
+export async function drawPointer(page: Page) {
   await page.evaluate(() => {
     const pointer = document.createElement("div");
     pointer.id = "demo-pointer";
@@ -94,7 +96,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
 type Point = { x: number; y: number };
 
 /** Moves the mouse from `from` to `to` over `seconds`, eased, a step a frame. */
-async function glide(page: Page, rec: Recorder, from: Point, to: Point, seconds: number): Promise<Point> {
+export async function glide(page: Page, rec: Recorder, from: Point, to: Point, seconds: number): Promise<Point> {
   const steps = Math.max(1, Math.round(seconds * FPS));
   for (let i = 1; i <= steps; i++) {
     const k = ease(i / steps);
@@ -110,32 +112,41 @@ async function click(page: Page, rec: Recorder) {
   await page.mouse.up();
 }
 
-const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+export const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
-async function box(locator: Locator): Promise<Box> {
+export async function box(locator: Locator): Promise<Box> {
   const b = await locator.boundingBox();
   if (!b) throw new Error(`nothing to measure: ${locator}`);
   return b;
 }
 
 /** Every filmstrip frame on the stage has arrived. */
-const filled = (page: Page) => page.evaluate(() => {
+export const filled = (page: Page) => page.evaluate(() => {
   const imgs = [...document.querySelectorAll<HTMLImageElement>(".timeline img")];
   return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0);
 });
 
-/** The story, recorded at one layout. */
-async function story(layout: Layout, out: string): Promise<Recording> {
-  const size = LAYOUTS[layout];
-  const { page, errors } = await open("?clips&frame=native", size, "dark", undefined, SCALE);
-  await page.getByLabel("Start time").waitFor();
+export const expectFilled = async (page: Page) => {
+  for (let left = 600; !(await filled(page)); left--) {
+    if (left === 0) throw new Error("the filmstrip did not fill in 30 s");
+    await page.waitForTimeout(50);
+  }
+};
+
+/** Leaves the game clip alone on the bench, of the demo's three. */
+export async function onlyTheGameClip(page: Page) {
   for (const name of ["harbour-drone-take3.mov", "birthday-candles.mp4"]) {
     await page.getByRole("button", { name: `Remove ${name}` }).click();
   }
-  await page.waitForFunction(() => {
-    const imgs = [...document.querySelectorAll<HTMLImageElement>(".timeline img")];
-    return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0);
-  });
+}
+
+/** The story, recorded at one layout. */
+async function story(layout: Layout, out: string): Promise<Recording> {
+  const size = LAYOUTS[layout];
+  const { page, errors } = await open(layout === "readme" ? "?clips" : "?clips&frame=native", size, "dark", undefined, SCALE);
+  await page.getByLabel("Start time").waitFor();
+  await onlyTheGameClip(page);
+  await expectFilled(page);
   const rest = { x: size.width * 0.62, y: size.height * 0.55 };
   await page.mouse.move(rest.x, rest.y);
   await drawPointer(page);
@@ -232,20 +243,25 @@ async function chat(layout: Layout, out: string, result: NonNullable<Recording["
   return { frames: rec.frames, beats, boxes: {}, end: rec.now() };
 }
 
+/** Records the story and its chat beat into ROOT/<layout>/ for each layout, between start() and stop(). */
+export async function record(root: string, layouts: Layout[]) {
+  for (const layout of layouts) {
+    const out = join(root, layout);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    const recording = await story(layout, out);
+    writeFileSync(join(out, "window.json"), JSON.stringify(recording, null, 1));
+    writeFileSync(join(out, "chat.json"), JSON.stringify(await chat(layout, out, recording.result!), null, 1));
+    console.log(`${layout}: ${recording.frames.length} frames, ${recording.end.toFixed(1)} s; the result ${recording.result!.name}, ${recording.result!.size}`);
+  }
+}
+
 if (import.meta.main) {
   const root = process.argv[2];
   if (!root) throw new Error("usage: node scripts/demo/capture.mts OUT");
   await start();
   try {
-    for (const layout of Object.keys(LAYOUTS) as Layout[]) {
-      const out = join(root, layout);
-      rmSync(out, { recursive: true, force: true });
-      mkdirSync(out, { recursive: true });
-      const recording = await story(layout, out);
-      writeFileSync(join(out, "window.json"), JSON.stringify(recording, null, 1));
-      writeFileSync(join(out, "chat.json"), JSON.stringify(await chat(layout, out, recording.result!), null, 1));
-      console.log(`${layout}: ${recording.frames.length} frames, ${recording.end.toFixed(1)} s; the result ${recording.result!.name}, ${recording.result!.size}`);
-    }
+    await record(root, ["wide", "narrow"]);
   } finally {
     await stop();
   }

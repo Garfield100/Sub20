@@ -172,6 +172,7 @@ async function run(job: Job) {
     }
     const options = { ...request.options, codec };
     const plan = planner.plan(source, request.trim, options, await gpuMostShortSide(source, outputFps(source, options), codec));
+    for (const note of plan.notes) emit({ type: "log", id, line: note });
     emit({ type: "progress", id, phase: "analyzing", percent: 0, speed: null, etaSeconds: null, outBytes: 0 });
     let started = false;
     const settings = {
@@ -204,7 +205,7 @@ async function run(job: Job) {
       ? last.videoKbps
       : Math.max(0, Math.round((fitted.blob.size * 8) / 1000 / fitted.plan.duration - (fitted.audio ? plan.audioKbps : 0)));
     const result: JobResult = {
-      output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration,
+      output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration, shortOf: null,
       width: fitted.plan.width, height: fitted.plan.height, videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
       encoder: fitted.hardware ? gpuName(codec) : cpuName(codec), hardware: fitted.hardware, fellBackFrom: null, attempts: fitted.attempts.length,
       elapsedSeconds: (performance.now() - began) / 1000, targetMb: request.options.targetMb, replacedOriginal: false,

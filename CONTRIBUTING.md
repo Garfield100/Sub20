@@ -15,7 +15,7 @@ Open an issue with the bug form. The most useful things to include:
 - The FFmpeg log for the job ("Show log" under the video).
 - If you can share it, a short clip that shows the problem.
 
-Results from Intel, AMD and Apple GPUs are especially welcome: the encoder
+Results from Intel and AMD GPUs are especially welcome: the encoder
 settings for those have not been tried on real hardware here yet.
 
 Questions (how to do something, whether Sub20 can) go to
@@ -40,19 +40,58 @@ By contributing, you agree that your work is published under the
 
 ## Building
 
-You need [Rust](https://rustup.rs) 1.80 or newer, Node.js 20 or newer,
+You need [Rust](https://rustup.rs) 1.80 or newer, Node.js 24 or newer,
 FFmpeg 6 or newer, and the
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your
-system.
+system (WebView2 on Windows, WebKitGTK 4.1 on Linux).
 
 ```bash
 npm install
 npm run dev            # the interface in a browser, with invented clips
-npm run tauri dev      # the real app
+npm run tauri dev      # the real app, with live reload
+npm run tauri build    # an installer for this system, in target/release/bundle/
 cargo test --workspace # unit tests and real FFmpeg encodes
 ```
 
+`npm run dev` serves `http://localhost:1420` with simulated encodes. Add
+`?clips` to the address to start with the demo clips loaded, and
+`?frame=native` to see the Linux window frame instead of the Windows one.
+
+### Bundling FFmpeg
+
+`npm run tauri build` makes Sub20 without FFmpeg, which finds FFmpeg on the
+system. To build the one with FFmpeg inside, as the releases do:
+
+```bash
+node scripts/fetch-ffmpeg.mjs
+npx tauri build --config src-tauri/tauri.bundled.conf.json
+```
+
+The script downloads the FFmpeg build pinned in `scripts/ffmpeg.json` for
+this system, checks its SHA-256, and puts `sub20-ffmpeg` and
+`sub20-ffprobe` in `src-tauri/binaries/`. The app prefers them over an
+FFmpeg on `PATH`. Those builds are GPL; the licence and where the build came
+from ship inside the app.
+
+### Releases
+
+The maintainer sets the version with `npm run set-version -- x.y.z` and
+pushes a `v*` tag. `.github/workflows/release.yml` then builds both kinds
+(Sub20, and Sub20 without FFmpeg) for Windows and Linux and puts them on a
+draft release with the update feed (`latest.json`) and `SHA256SUMS.txt`.
+Updates are signed with the `TAURI_SIGNING_PRIVATE_KEY` secret.
+
+### The README's pictures
+
+`node scripts/demo/readme.mts TEMP` makes them again from the window with
+invented clips; only the download button is drawn by hand. It needs FFmpeg,
+Edge (Windows) or Chrome, and `npm ci` in `site/`. TEMP is a folder for the
+frames.
+
 ## How the code is laid out
+
+Sub20 is a native desktop app: a Rust engine that drives FFmpeg, in a
+[Tauri](https://tauri.app) window.
 
 [`CLAUDE.md`](CLAUDE.md) holds the design notes: the layers, why each
 decision was made, and what has and has not been verified. Read the section
@@ -63,6 +102,25 @@ for the part you are changing. The short version:
 - `src-tauri` is a thin shell: one command for each `Backend` method.
 - `src` is the window (Svelte 5). It talks to the app only through the
   `Backend` interface in `src/lib/types.ts`.
+
+[`docs/architecture.md`](docs/architecture.md) is the map. In the engine
+(`crates/core/src`), the files you are most likely to want:
+
+| File | Does |
+| --- | --- |
+| `probe.rs` | reads a file's facts with ffprobe |
+| `plan.rs` | size limit to bitrates, resolution and frame rate |
+| `encoders.rs`, `hardware.rs` | the encoders Sub20 knows, and which work here |
+| `command.rs` | builds the FFmpeg command line |
+| `engine.rs` | the queue: run, report, cancel, fall back, retry |
+| `cut.rs`, `output.rs` | cutting a result, naming and saving it |
+| `watch.rs` | the folder watch |
+
+The engine talks to the world through one trait, `EventSink`, so a
+command-line tool or a server could use it as the window does.
+`crates/core/tests/e2e.rs` runs real FFmpeg encodes (sizes, trims, retries,
+cancel, fallback, the queue, the watch) and skips them when FFmpeg is not
+installed.
 
 ## Before opening a pull request
 

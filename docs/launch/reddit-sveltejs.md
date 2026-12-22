@@ -7,7 +7,7 @@ Numbers and where they come from:
 - Svelte 5 with runes, Vite, TypeScript; the Backend interface and its implementations: CLAUDE.md "Layers" and "Interface decisions".
 -->
 
-**Status:** draft, not posted. **When:** day 3.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21); not on the calendar.
 
 ## Rules
 
@@ -26,7 +26,7 @@ A Svelte 5 interface for a Rust video engine: what I did about progress, a mock 
 ## Body
 
 ```
-I built a desktop app that trims a video and compresses it under a size limit (for Discord's upload limit, mostly). The window is Svelte 5 with runes, in a Tauri 2 shell, and the engine is Rust driving FFmpeg. MIT, Windows and Linux. [[ARCH]] I'm sharing it here for the Svelte side, and I'd like to hear what you'd do differently.
+I built a desktop app that trims a video and compresses it under a size limit (for Discord's upload limit, mostly). The window is Svelte 5 with runes, in a Tauri 2 shell, and the engine is Rust driving FFmpeg. MIT, Windows and Linux. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet. I'm sharing it here for the Svelte side, and I'd like to hear what you'd do differently.
 
 Things I ended up doing:
 

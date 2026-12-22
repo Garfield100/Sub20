@@ -5,14 +5,14 @@ import { u, GITHUB } from "../../lib/site";
 
 <Doc
   title="Code signing policy | Sub20"
-  description="How Sub20's Windows releases are built, who approves them, and what is signed."
+  description="How Sub20's Windows releases are built, who approves them, and what will be signed."
   heading="Code signing policy"
-  lead="Sub20's Windows releases are being set up for code signing through SignPath Foundation, so Windows can tell who published the installer. Until that is in place, releases are not signed, and Windows warns the first time you open one."
+  lead="Sub20's Windows releases are not signed, so Windows can't tell who published the installer and warns the first time you open one. Signing is planned, and this page says how it will work."
 >
   <h2>What will be signed</h2>
   <ul>
     <li>Sub20's own program, <code>sub20.exe</code>, and the Windows installers of both downloads (Sub20, and Sub20 without FFmpeg).</li>
-    <li>Only files built from this project's source. Nothing made by anyone else is signed as Sub20.</li>
+    <li>Only files built from this project's source. Nothing made by anyone else will be signed as Sub20.</li>
   </ul>
 
   <h2>How a release is built</h2>
@@ -25,7 +25,7 @@ import { u, GITHUB } from "../../lib/site";
   <h2>Team and roles</h2>
   <ul>
     <li><b>Committer and reviewer:</b> <a href="https://github.com/Y4dd">Y4dd</a>, the maintainer. Only the maintainer can push to the repository. Changes from anyone else arrive as pull requests and are reviewed by the maintainer before they are merged.</li>
-    <li><b>Approver:</b> <a href="https://github.com/Y4dd">Y4dd</a> approves each signing request.</li>
+    <li><b>Approver:</b> <a href="https://github.com/Y4dd">Y4dd</a> will approve each signing request.</li>
   </ul>
 
   <h2>Privacy</h2>

@@ -464,6 +464,7 @@ class App {
   async loadReport(refresh: boolean) {
     try {
       this.report = await backend.encoders(refresh);
+      this.replanAll(); // The plans depend on which encoder runs.
     } catch (error) {
       this.notify(String(error));
     }
@@ -819,7 +820,7 @@ class App {
       const offset = clip.start;
       clip.start = Math.min(clip.duration, offset + cut.start);
       clip.end = Math.min(clip.duration, offset + cutEnd);
-      clip.result = { ...$state.snapshot(result), output: cut.output, sizeBytes: cut.sizeBytes, duration: cut.duration };
+      clip.result = { ...$state.snapshot(result), output: cut.output, sizeBytes: cut.sizeBytes, duration: cut.duration, shortOf: null };
       clip.cutStart = 0;
       clip.cutEnd = cut.duration;
       clip.resultThumbs = [];
@@ -1000,9 +1001,10 @@ class App {
     const next = structuredClone($state.snapshot(this.settings));
     change(next);
     try {
-      const before = this.settings.ffmpegFolder;
+      const { ffmpegFolder, disabledEncoders } = this.settings;
       this.settings = await backend.saveSettings(next);
-      if (this.settings.ffmpegFolder !== before) {
+      if (String(this.settings.disabledEncoders) !== String(disabledEncoders)) this.replanAll();
+      if (this.settings.ffmpegFolder !== ffmpegFolder) {
         this.ffmpeg = await backend.ffmpegStatus();
         if (this.ffmpeg.found) void this.loadReport(true);
       }
@@ -1062,6 +1064,7 @@ class App {
         clip.status = "canceled";
         clip.percent = 0;
         this.#byJob.delete(event.id);
+        this.replan(clip, 0); // What changed while it was busy skipped it.
         break;
     }
   }

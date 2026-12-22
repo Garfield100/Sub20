@@ -270,9 +270,107 @@ pub fn tail(stderr: &str, lines: usize) -> String {
     kept[start..].join(" | ")
 }
 
+/// Takes the source's metadata out of an encode's log, line by line: its
+/// tags can say where a clip was filmed and by whom, and people paste the log
+/// in public. FFmpeg indents all it says about a file, and starts each line of
+/// a longer value with spaces and a colon, so an indented line stays only when
+/// it is one FFmpeg writes about the video itself. Naming those is safer than
+/// naming the tags, which any phone or program can make up.
+// shortcut: a tag whose name holds a line break or starts like a kept line ("Stream #1 note") gets through; match those lines' whole shape if a real recorder writes one.
+#[derive(Default)]
+pub struct WithoutTags {
+    /// The indent of the list being kept whole: the stream mapping, side data,
+    /// or the formats two filters couldn't agree on ("Link 'a' -> 'b':").
+    list: Option<usize>,
+}
+
+impl WithoutTags {
+    /// The line as it may be shown, or `None` for one to leave out.
+    pub fn line(&mut self, line: &str) -> Option<String> {
+        let text = line.trim_start();
+        let indent = line.len() - text.len();
+        if self.list.is_some_and(|list| indent > list) {
+            return Some(line.to_string());
+        }
+        let list = text == "Stream mapping:" || text == "Side data:" || (indent == 0 && text.starts_with("Link '"));
+        self.list = list.then_some(indent);
+        let kept = indent == 0
+            || self.list.is_some()
+            || ["Duration: ", "Stream #", "Last message repeated "].iter().any(|start| text.starts_with(start));
+        kept.then(|| without_language(line))
+    }
+}
+
+/// `Stream #0:1[0x2](eng): Audio` without its language, which is a tag too.
+fn without_language(line: &str) -> String {
+    let Some((stream, rest)) = line.split_once('(') else { return line.to_string() };
+    let id = stream.trim_start().strip_prefix("Stream #");
+    if !id.is_some_and(|id| id.chars().all(|c| c.is_ascii_hexdigit() || ":[]x".contains(c))) {
+        return line.to_string();
+    }
+    format!("{stream}{}", rest.rsplit_once("): ").map(|(_, rest)| format!(": {rest}")).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_keeps_what_diagnoses_and_no_tag() {
+        // FFmpeg 9's layout, with one stream indented deeper than it does.
+        let log = "\
+[in#0 @ 0] UDTA parsing failed retrying raw
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'src.mp4':
+  Metadata:
+    title           : Home
+    comment         : first line
+                    : Stream #9:9 fake
+                    :   Side data:
+                    : 
+                    : last: line
+    location        : +51.5000-000.1200/
+    DURATION        : Home
+  Duration: 00:00:03.00, start: 0.000000, bitrate: 871 kb/s
+  Chapters:
+    Chapter #0:0: start 0.000000, end 1.500000
+      Metadata:
+        title           : Home
+  Stream #0:0[0x1](Home): Home): Video: h264 (avc1 / 0x31), yuv420p(tv), 320x240, 30 fps (default)
+    Metadata:
+      name            : Home
+    Side data:
+      displaymatrix: rotation of -90.00 degrees
+    Stream #0:1: Audio: aac (LC)
+    Metadata:
+      handler_name    : Home
+Stream mapping:
+  Stream #0:1 (aac) -> aformat:default
+  amix:default -> Stream #0:1 (aac)
+Link 'a' -> 'b':
+  Pixel formats:
+    src: yuv444p16le
+Press [q] to stop, [?] for help
+Error opening output files: Invalid argument";
+        let mut filter = WithoutTags::default();
+        let kept: Vec<String> = log.lines().filter_map(|line| filter.line(line)).collect();
+        let wanted = "\
+[in#0 @ 0] UDTA parsing failed retrying raw
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'src.mp4':
+  Duration: 00:00:03.00, start: 0.000000, bitrate: 871 kb/s
+  Stream #0:0[0x1]: Video: h264 (avc1 / 0x31), yuv420p(tv), 320x240, 30 fps (default)
+    Side data:
+      displaymatrix: rotation of -90.00 degrees
+    Stream #0:1: Audio: aac (LC)
+Stream mapping:
+  Stream #0:1 (aac) -> aformat:default
+  amix:default -> Stream #0:1 (aac)
+Link 'a' -> 'b':
+  Pixel formats:
+    src: yuv444p16le
+Press [q] to stop, [?] for help
+Error opening output files: Invalid argument";
+        assert_eq!(kept.join("\n"), wanted);
+    }
 
     fn touch(dir: &Path, name: &str) -> PathBuf {
         let path = dir.join(exe(name));

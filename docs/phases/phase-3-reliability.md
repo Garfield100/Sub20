@@ -191,7 +191,7 @@ Use `impeccable` (`harden`). The screen-reader line, as far as specs reach:
   - **Every `Segmented`** in Options (with More open) and Settings: an arrow moves the choice and focus with it, the opposite arrow brings it back, and the group keeps one tab stop.
 - **axe** already ran on each sheet in both schemes (`a11y.spec.mts`), so nothing was added there.
 
-### P3-T6: The hardware sitting: a release copy on Windows, the AppImage on Arch [built 2026-12-09, manual check pending]
+### P3-T6: The hardware sitting: a release copy on Windows, the AppImage on Arch [done 2026-12-21, Arch half skipped]
 **Depends on:** T4. **Model:** Opus.
 
 Plan 3's 3.4 and 3.5, and the Linux line of "By hand", cut to what only hardware can show.
@@ -217,7 +217,9 @@ Plan 3's 3.4 and 3.5, and the Linux line of "By hand", cut to what only hardware
 - **Manual:** the script, about 15 minutes.
 - **Blocks:** T6 itself only. A failure in step 6 becomes a task that sets the variable at start.
 
-**Built:** the sitting waits in `docs/manual-tests/P3-T6.md`, its six steps as the brief lists them.
+**Result:** the Windows half passed (owner, 2026-12-09). The Arch half was skipped (owner, 2026-12-21) and its script deleted: Sub20 says Linux is untested instead (P6-T7). Steps 3 to 6 are in git history if a Linux tester comes along.
+
+**Built:** the sitting waited in `docs/manual-tests/P3-T6.md`, its six steps as the brief lists them.
 - **Tests:** the media server's test already refused a wrong token, an unknown id, a path out of its folder and a file's path outside the token, so nothing was added there. The update key's AppImage case is new: the choice of package came out of `update_target` as `package_part`, with a test that only a deb or an rpm adds a package part, so an AppImage asks for the plain `linux-x86_64` key, which `collect-release`'s test already gives the AppImage.
 - **The Windows copy is not built yet** (the brief's "Built first" said to): the Main Agent asks for it when the owner sits down. The script lists how the agent builds it through the shared target, copies it under a `target/debug` folder for notices, and turns its update check off, so no release can install over the real Sub20.
 - **Arch:** 0.9.3 runs under the real identifier and would write over newer settings and watch memory, so the setup has the owner put any newer data folder aside first. A blank window is checked at the first launch, with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as the retry, so steps 3 to 5 aren't lost to it.
@@ -243,7 +245,7 @@ Plan 3's 3.6.
 - Fixes go out as 0.9.x when the owner tags one.
 - Feature requests go to `docs/backlog.md`.
 
-**Closes:** at the phase's end, with the reports so far. Any open by then are listed for Phase 4.
+**Closes:** on 10 January 2027, with the reports so far (owner, 2026-12-21). Any open by then are listed for Phase 4.
 
 **Acceptance.**
 - **Automated:** each fix's test.

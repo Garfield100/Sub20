@@ -199,6 +199,10 @@ pub struct JobResult {
     pub original_bytes: u64,
     /// Length of the result in seconds (after trimming).
     pub duration: f64,
+    /// The length it was to have, when the source gave out clearly before it:
+    /// the result is saved, and the original kept whatever the settings say.
+    #[serde(default)]
+    pub short_of: Option<f64>,
     pub width: u32,
     pub height: u32,
     pub video_kbps: u32,
@@ -354,6 +358,7 @@ mod tests {
                 elapsed_seconds: 8.0,
                 target_mb: Some(20.0),
                 replaced_original: false,
+                short_of: None,
             },
         };
         assert_eq!(
@@ -362,6 +367,7 @@ mod tests {
                 "output": "/v/clip-20mb.mp4", "sizeBytes": 1, "originalBytes": 2, "duration": 3.0, "width": 4, "height": 5,
                 "videoKbps": 6, "audioKbps": 7, "encoder": "libx264", "hardware": false, "fellBackFrom": "h264_nvenc",
                 "attempts": 2, "elapsedSeconds": 8.0, "targetMb": 20.0, "replacedOriginal": false,
+                "shortOf": null,
             } })
         );
     }

@@ -8,7 +8,7 @@ Numbers and where they come from:
 - Everything else is what the README says the app does.
 -->
 
-**Status:** draft, not posted. **When:** day 10.
+**Status:** draft, not posted. **When:** Tuesday 26 January 2027, or a game community that day: whichever's rules allow it.
 
 ## Rules
 
@@ -31,7 +31,7 @@ If you send clips on Discord you know the message: file too large. Sub20 is a fr
 
 What it does: it works out the bitrate from the size and the length of what you kept, measures the result, and encodes again by itself if it landed over. A file over the size is never saved. On my NVIDIA card (an RTX 5070 Ti) a 30-second, 218 MB game clip became 19.79 MB in about 3 seconds. Only NVIDIA's encoder has been tried; if an encoder fails, the CPU takes over. Nine of my own NVIDIA app clips over 20 MB all came out under, at 88 to 99.7% of the limit.
 
-No account, nothing is uploaded, no ads. Windows and Linux ([[ARCH]]); no macOS version.
+No account, nothing is uploaded, no ads. Windows and Linux; no macOS version. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 
 Download: https://github.com/Y4dd/Sub20/releases/latest
 Site: https://y4dd.github.io/Sub20/

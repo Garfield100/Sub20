@@ -6,7 +6,7 @@ Numbers and where they come from:
 - Use only a clip from the game you post in, and only the figures of the clip you name. The table in the record gives them per clip; don't average across games.
 -->
 
-**Status:** a template, not a post. **When:** day 15, **one community only**; a second waits until this one has gone quiet.
+**Status:** a template, not a post. **When:** Tuesday 26 January 2027 in place of r/software, or Tuesday 16 February in place of r/discordapp. **One community only**; a second waits until this one has gone quiet.
 
 This one is a template, because which community comes first is yours to say: the games you play, where clips are shared. `[[OWNER]]` Fill in the game, one clip of yours from it, and the real figures for that clip from `docs/plans/record.md` or from running Sub20 on it now.
 
@@ -31,7 +31,7 @@ I play [[GAME]], and the clips I want to send are always over Discord's 20 MB. I
 
 You drop the clip in, drag the two handles to keep the good part, pick 20 MB, and press Compress. Ctrl+C copies the result and Ctrl+V in Discord attaches it. On my NVIDIA card it takes seconds. [[CLIP FACT: the real before and after sizes and the time, for one clip from this game]]
 
-Free and open source, Windows and Linux ([[ARCH]]), no account, nothing uploaded. On Windows it can also watch the folder your recorder saves to, so new clips show up ready to trim.
+Free and open source, Windows and Linux, no account, nothing uploaded. On Windows it can also watch the folder your recorder saves to, so new clips show up ready to trim. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 
 https://github.com/Y4dd/Sub20/releases/latest
 ```

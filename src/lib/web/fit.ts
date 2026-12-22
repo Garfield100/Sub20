@@ -10,7 +10,7 @@ import {
 import type { Codec, MediaInfo, Plan } from "../types";
 import { gpuTakes } from "./gpu";
 import { placeOnGpu, tryToFit, type Attempt } from "./attempts";
-import { Mixer, RATE } from "./mix";
+import { Mixer, RATE, sortSound } from "./mix";
 import { DISK_FROM_BYTES, newResult, resultsFolder } from "./store";
 import { loadPlanner } from "./planner";
 
@@ -83,7 +83,7 @@ export async function probe(file: File): Promise<MediaInfo> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
     const video = await input.getPrimaryVideoTrack();
-    const audio = await input.getPrimaryAudioTrack();
+    const { carried: audio, others, unreadable } = await sortSound(await input.getAudioTracks(), await input.getPrimaryAudioTrack());
     const duration = await input.computeDuration();
     const stats = video ? await video.computePacketStats(240) : null;
     // A plain string: TypeScript's DOM types list only the SDR transfer names.
@@ -105,7 +105,8 @@ export async function probe(file: File): Promise<MediaInfo> {
       audioCodec: audio?.codec ?? null,
       audioKbps: null,
       audioChannels: audio?.numberOfChannels ?? null,
-      audioTracks: (await input.getAudioTracks()).length,
+      audioTracks: audio ? 1 + others.length : 0,
+      unreadableAudio: unreadable,
       hdr: transfer === "pq" ? "pq" : transfer === "hlg" ? "hlg" : null,
     };
   } finally {
@@ -191,9 +192,9 @@ async function encode(
   let mixer: Mixer | null = null;
   let done = false;
   try {
+    const picture = await input.getPrimaryVideoTrack();
+    const { carried, others } = await sortSound(await input.getAudioTracks(), await input.getPrimaryAudioTrack());
     if (audio && settings.mixAudio) {
-      const primary = await input.getPrimaryAudioTrack();
-      const others = (await input.getAudioTracks()).filter((track) => track.id !== primary?.id);
       const start = plan.trimmed ? plan.start : 0;
       if (others.length) mixer = new Mixer(others, start, start + plan.duration);
     }
@@ -205,9 +206,11 @@ async function encode(
     const conversion = await Conversion.init({
       input,
       output,
-      tracks: "primary",
+      // Every other track is discarded below: "primary" could pick sound this browser can't decode.
+      // shortcut: no spec covers this, only `sortSound`; check a clip with an unreadable track in lite-lab.html when Mediabunny is updated.
+      tracks: "all",
       trim: plan.trimmed ? { start: plan.start, end: plan.start + plan.duration } : undefined,
-      video: {
+      video: (track) => track.id !== picture?.id ? { discard: true } : {
         codec: MEDIABUNNY[settings.codec],
         forceTranscode: true,
         ...(plan.scaled ? { width: plan.width, height: plan.height, fit: "fill" as const } : {}),
@@ -222,7 +225,7 @@ async function encode(
         hardwareAcceleration: settings.hardware,
         ...colour,
       },
-      audio: audio
+      audio: (track) => audio && track.id === carried?.id
         ? {
             codec: audio,
             forceTranscode: true,
@@ -232,8 +235,17 @@ async function encode(
               : {}),
           }
         : { discard: true },
+      // Mediabunny copies the source's tags by default, its location among
+      // them. A result carries none, as on the desktop (`command::NO_METADATA`).
+      tags: {},
       showWarnings: false,
     });
+    // It copies each track's name and language too, and has no option for those.
+    // shortcut: no spec covers this or `tags`, check a tagged clip in lite-lab.html when Mediabunny is updated.
+    for (const track of output.tracks) {
+      track.metadata.name = undefined;
+      track.metadata.languageCode = undefined;
+    }
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((d) => `${d.track.type}: ${d.reason}`).join(", ");
       throw new Error(`This browser can't convert this file (${reasons}).`);
