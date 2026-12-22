@@ -58,7 +58,7 @@ const here = (word: string) => (current === word ? { "aria-current": "page" } : 
     <meta name="twitter:image" content={share} />
     <link rel="icon" href={u("icon.svg")} type="image/svg+xml" />
     <meta name="theme-color" content="#15171c" />
-    <!-- <link rel="canonical"> waits for the project's own domain. -->
+    <link rel="canonical" href={pageUrl} />
     <meta name="site-kind" content="software" />
     <meta name="page-type" content="software" />
     <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin />
