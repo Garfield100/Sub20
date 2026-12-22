@@ -29,9 +29,9 @@ What changed in each release. The format follows
   again, or cutting the result, removes it. Sub20 Lite had the same fault.
 - A clip already smaller than the size you pick isn't padded out to fill
   it when it doesn't need the room. It can still come out larger than it
-  went in, about twice as large or more on some encoders or from HEVC or
-  AV1 to H.264, which need more for the same picture. The desktop app only,
-  not Sub20 Lite.
+  went in, about twice as large or more, on some encoders, from HEVC or
+  AV1 to H.264, or when it was already heavily compressed. The desktop app
+  only, not Sub20 Lite.
 - A result that isn't smaller than its source no longer says "down from".
 
 ## [0.9.6] - 2026-11-22

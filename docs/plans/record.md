@@ -596,7 +596,7 @@ How much bitrate a result needs against its source's before more stops helping, 
 | HEVC, 10.9 MB, 21 s | 7.5 Mbps | 7.5 Mbps | 19.8 MB |
 
 - **The last one still grows, and should:** 20 MB is 1.8 times its bitrate, under the 2.25 H.264 needs to match HEVC.
-- **Not measured:** other efforts, a picture scaled down (it needs less; the cap ignores that), and by eye.
+- **Not measured:** busy real clips under 3.1 Mbps (a generated 1 Mbps 1080p60 fractal zoom scored 86 at the floor against 93 near the plan), other efforts, a picture scaled down (it needs less; the cap ignores that), and by eye.
 
 ## Releases and CI
 
