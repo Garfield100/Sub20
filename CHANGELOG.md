@@ -27,6 +27,8 @@ What changed in each release. The format follows
   filmed, its title, its track names and its chapters. Results made with
   earlier versions may still say where a clip was filmed; compressing it
   again, or cutting the result, removes it. Sub20 Lite had the same fault.
+- Show log and Copy diagnostics no longer include those details either. A log
+  you pasted from an earlier version may say where the clip was filmed.
 - A clip already smaller than the size you pick isn't padded out to fill
   it when it doesn't need the room. It can still come out larger than it
   went in, about twice as large or more, on some encoders, from HEVC or

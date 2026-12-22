@@ -744,6 +744,8 @@ impl Engine {
         let mut reader = Reader::default();
         let mut eta = Eta::default();
         let mut recent: VecDeque<String> = VecDeque::new();
+        // Both the log and the message of a failure come from these lines.
+        let mut without_tags = crate::ffmpeg::WithoutTags::default();
         loop {
             tokio::select! {
                 line = rx.recv() => match line {
@@ -762,6 +764,7 @@ impl Engine {
                         });
                     }
                     Some((true, line)) => {
+                        let Some(line) = without_tags.line(&line) else { continue };
                         if recent.len() == 12 {
                             recent.pop_front();
                         }

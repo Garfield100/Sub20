@@ -1159,15 +1159,25 @@ async fn a_matroska_result_is_cut_on_a_keyframe() {
 }
 
 /// What `make_tagged` writes into a clip.
-const TAGS: [&str; 4] = ["Our street", "+51.5000-000.1200/", "Sam's phone", "At the door"];
+const TAGS: [&str; 7] = [
+    "Our street",
+    "+51.5000-000.1200/",
+    "Sam's phone",
+    "At the door",
+    // One comment, its lines like FFmpeg's own.
+    "Filmed by Sam",
+    "Stream #9:9: call Sam",
+    "Error: Sam's number",
+];
 
-/// A clip that says where it was filmed: a title, a location, a name on its
-/// sound track and a chapter.
+/// A clip that says where it was filmed: a title, a location, a comment of
+/// several lines, a name on its sound track and a chapter.
 async fn make_tagged(tools: &Tools, path: &Path) {
-    let [title, location, track, chapter] = TAGS;
+    let [title, location, track, chapter, comment @ ..] = TAGS;
+    let comment = comment.join("\\\n");
     let tags = path.with_extension("txt");
     let text = format!(
-        ";FFMETADATA1\ntitle={title}\nlocation={location}\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=4\ntitle={chapter}\n"
+        ";FFMETADATA1\ntitle={title}\nlocation={location}\ncomment={comment}\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=4\ntitle={chapter}\n"
     );
     std::fs::write(&tags, text).unwrap();
     let mut cmd = tools.ffmpeg();
@@ -1217,6 +1227,69 @@ async fn a_result_never_says_where_its_source_was_filmed() {
         let cut = b.engine.cut_result_with(&input, 0.0, 2.0, |file| std::fs::remove_file(file)).await.unwrap();
         assert_eq!(cut.output, input);
         assert_eq!(left_in(&b.tools, &cut.output).await, [""; 0], "{extension} cut");
+    }
+}
+
+/// People paste Copy diagnostics in public, and FFmpeg prints a source's tags
+/// in its log.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_never_says_where_the_source_was_filmed() {
+    let Some(b) = bench().await else { return };
+    for (extension, codec) in [("mp4", &b"avc1"[..]), ("mkv", b"V_MPEG4/ISO/AVC")] {
+        let good = b.root.join(format!("good.{extension}"));
+        make_tagged(&b.tools, &good).await;
+        // The same clip with its picture's codec renamed to none FFmpeg knows, so the job fails.
+        let bad = b.root.join(format!("bad.{extension}"));
+        let mut bytes = std::fs::read(&good).unwrap();
+        for at in (0..bytes.len() - codec.len()).rev() {
+            if bytes[at..].starts_with(codec) {
+                bytes[at + codec.len() - 1] = b'Z';
+            }
+        }
+        std::fs::write(&bad, bytes).unwrap();
+
+        for input in [good, bad] {
+            let options = EncodeOptions { target_mb: 1.0, encoder: Some("libx264".into()), ..Default::default() };
+            let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+            let error = done.await.unwrap().err();
+            assert_eq!(error.is_some(), input.ends_with(format!("bad.{extension}")), "{error:?}");
+
+            let events = b.events.all();
+            let log: Vec<String> = events
+                .iter()
+                .filter(|e| e.id() == id)
+                .filter_map(|e| match e {
+                    JobEvent::Log { line, .. } => Some(line.clone()),
+                    _ => None,
+                })
+                .collect();
+            let report = sub20_core::diagnostics::report(&sub20_core::diagnostics::Facts {
+                app_version: "0",
+                build: "test",
+                system: "test",
+                ffmpeg: None,
+                ffmpeg_problem: None,
+                report: None,
+                settings: &Default::default(),
+                crashes: None,
+                job_log: &log,
+                home: None,
+            });
+            for tag in TAGS {
+                assert!(!report.contains(tag), "{tag:?} is in the report:\n{report}");
+                assert!(!format!("{events:?}").contains(tag), "{tag:?} is in an event");
+            }
+            assert!(report.contains("Stream #0:0") && report.contains("Duration: 00:00:04"), "{report}");
+            match error {
+                // The message ends in FFmpeg's own words, and the log has them.
+                Some(error) => {
+                    let words = error.to_string();
+                    let words = words.rsplit(": ").next().unwrap();
+                    assert!(report.contains(words), "{words:?} isn't in the report:\n{report}");
+                }
+                None => assert!(report.contains("Stream mapping:\n  Stream #0:0 -> #0:0"), "{report}"),
+            }
+        }
     }
 }
 
