@@ -18,6 +18,24 @@ const LIMIT = 0.95;
 /** How fast the limiter lets go after a peak. */
 const RELEASE_SECONDS = 0.05;
 
+/**
+ * Sorts a file's sound tracks by whether this browser can decode them; asking
+ * one it can't (such as `apac`) for samples fails the whole job. `carried` goes through the
+ * conversion: `primary`, Mediabunny's own pick, which doesn't look at
+ * decoding, or else the first that can be read. `others` are mixed into it,
+ * and `unreadable` are the places of the rest among all of them.
+ */
+export async function sortSound<T extends Pick<InputAudioTrack, "id" | "canDecode">>(tracks: T[], primary: T | null) {
+  const can = await Promise.all(tracks.map((track) => track.canDecode()));
+  const readable = tracks.filter((_, i) => can[i]);
+  const carried = readable.find((track) => track.id === primary?.id) ?? readable[0] ?? null;
+  return {
+    carried,
+    others: readable.filter((track) => track !== carried),
+    unreadable: tracks.flatMap((_, i) => (can[i] ? [] : [i])),
+  };
+}
+
 /** One extra track's sound, made stereo at `RATE`, read ahead as the mix needs it. */
 class Feed {
   #samples: AsyncGenerator<AudioSample, void, unknown>;

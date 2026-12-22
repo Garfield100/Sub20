@@ -271,6 +271,17 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
         AudioChoice::Opus => Some(AudioCodec::Opus),
         AudioChoice::Aac | AudioChoice::None => Some(AudioCodec::Aac),
     };
+    let unreadable = info.unreadable_audio.len() as u32;
+    if unreadable > 0 && (options.audio_only || options.audio != AudioChoice::None) {
+        notes.push(if info.has_audio {
+            format!(
+                "Left out: {unreadable} of the {} sound tracks, which Sub20 can't read.",
+                info.audio_tracks + unreadable
+            )
+        } else {
+            "Sub20 can't read this video's sound, so the result has none.".into()
+        });
+    }
     if audio.is_some() && info.audio_tracks > 1 {
         notes.push(if options.mix_audio {
             format!("The {} sound tracks are mixed into one.", info.audio_tracks)
@@ -281,7 +292,11 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
 
     if options.audio_only {
         let Some(codec) = audio else {
-            return Err(Error::Invalid("this video has no audio track to extract".into()));
+            return Err(Error::Invalid(if unreadable > 0 {
+                "Sub20 can't read this video's sound, so there is none to save".into()
+            } else {
+                "this video has no audio track to extract".into()
+            }));
         };
         let audio_kbps = options.audio_kbps.clamp(audio_floor(codec).max(64), 512);
         return Ok(Plan {
@@ -796,6 +811,29 @@ mod tests {
         let silent = MediaInfo { has_audio: false, ..source(1280, 720, 30.0) };
         let p = plan(&silent, None, &EncodeOptions::default()).unwrap();
         assert_eq!((p.audio, p.audio_kbps), (None, 0));
+    }
+
+    #[test]
+    fn sound_that_cant_be_read_is_left_out_and_said() {
+        let options = EncodeOptions::default();
+        let phone = MediaInfo { audio_tracks: 1, unreadable_audio: vec![1], ..source(1920, 1080, 30.0) };
+        let p = plan(&phone, None, &options).unwrap();
+        assert_eq!(p.audio, Some(AudioCodec::Aac));
+        assert_eq!(p.notes, ["Left out: 1 of the 2 sound tracks, which Sub20 can't read."]);
+
+        // The count is of what is mixed.
+        let three = MediaInfo { audio_tracks: 2, ..phone.clone() };
+        let p = plan(&three, None, &options).unwrap();
+        assert!(p.notes.iter().any(|n| n == "The 2 sound tracks are mixed into one."), "{:?}", p.notes);
+
+        let none = MediaInfo { has_audio: false, audio_tracks: 0, ..phone };
+        let p = plan(&none, None, &options).unwrap();
+        assert_eq!((p.audio, p.audio_kbps), (None, 0));
+        assert_eq!(p.notes, ["Sub20 can't read this video's sound, so the result has none."]);
+        let sound_only = EncodeOptions { audio_only: true, ..options.clone() };
+        assert!(plan(&none, None, &sound_only).unwrap_err().to_string().contains("can't read this video's sound"));
+        let muted = EncodeOptions { audio: AudioChoice::None, ..options };
+        assert!(plan(&none, None, &muted).unwrap().notes.is_empty(), "nobody asked for the sound");
     }
 
     #[test]

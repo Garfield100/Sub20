@@ -75,7 +75,7 @@ function info(width: number, height: number, duration: number, fps: number, mb: 
     duration, sizeBytes: mb * 1024 * 1024, hasVideo: true, hasAudio: true, width, height, displayWidth: width,
     displayHeight: height, rotation: 0, fps, videoCodec: codec, pixelFormat: "yuv420p",
     videoKbps: (mb * 8192) / duration - 160, audioCodec: "aac", audioKbps: 160, audioChannels: 2, audioTracks: 1,
-    hdr: null,
+    unreadableAudio: [], hdr: null,
   };
 }
 
@@ -87,6 +87,12 @@ const DEMOS: Demo[] = [
   { name: "birthday-candles.mp4", info: info(1080, 1920, 18.6, 30, 46.2, "h264"), hue: 28 },
   { name: "standup-recording-nov.mkv", info: info(1920, 1080, 1840, 30, 1320, "h264"), hue: 150 },
 ];
+
+// ?sound: the game clip has a third track that can't be read, and the drone's only one can't be.
+if (new URLSearchParams(location.search).has("sound")) {
+  Object.assign(DEMOS[0].info, { hasAudio: false, audioTracks: 0, unreadableAudio: [0] });
+  DEMOS[1].info.unreadableAudio = [2];
+}
 
 const added = new Map<string, Demo>();
 /** Finished files, for cutting them. */
@@ -151,7 +157,11 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   const duration = end - start;
   const trimmed = !!trim && !(start < 0.02 && source.duration - end < 0.02);
   const total = (options.targetMb * 8192) / duration;
-  let audioKbps = options.audio === "none" ? 0 : options.audioKbps;
+  if (options.audioOnly && !source.hasAudio) {
+    throw source.unreadableAudio.length ? "Sub20 can't read this video's sound, so there is none to save" : "this video has no audio track to extract";
+  }
+  const silent = options.audio === "none" || !source.hasAudio;
+  let audioKbps = silent ? 0 : options.audioKbps;
   const notes: string[] = [];
   // A fixed bitrate ignores the size: no step-down for the sound, no refusal.
   const fixed = options.videoKbps && options.videoKbps > 0 ? options.videoKbps : null;
@@ -199,7 +209,7 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   }
   return {
     start, duration, trimmed, targetBytes: options.videoKbps ? null : options.targetMb * 1024 * 1024,
-    videoKbps: Math.round(video), audio: options.audio === "none" ? null : options.container === "mp4" ? "aac" : "opus",
+    videoKbps: Math.round(video), audio: silent ? null : options.container === "mp4" ? "aac" : "opus",
     audioKbps, width, height, scaled: side < short,
     fpsCap: fps !== source.fps ? fps : null, quality,
     expectedBytes: options.targetMb * 1024 * 1024, notes,

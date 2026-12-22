@@ -249,25 +249,29 @@ fn keyframe_interval(args: &EncodeArgs) -> u32 {
 }
 
 /// Where the sound comes from: every audio track mixed into one, or the first.
+/// Those FFmpeg can't decode don't count: mapping one stops the whole job.
 ///
 /// Each track is made stereo first (a mono microphone lands in the middle),
 /// then they are summed at full volume: `amix` would otherwise divide each by
 /// the number of tracks, and the game would come out quieter than it was.
 /// The limiter catches the peaks the sum pushes over full scale.
 fn audio_input(args: &EncodeArgs, required: bool) -> Vec<String> {
-    let tracks = args.info.audio_tracks;
-    if !args.options.mix_audio || tracks < 2 {
-        let first = if required { "0:a:0" } else { "0:a:0?" };
-        return vec!["-map".into(), first.into()];
+    let tracks = args.info.sound_tracks();
+    if !args.options.mix_audio || tracks.len() < 2 {
+        let first = tracks.first().unwrap_or(&0);
+        return vec!["-map".into(), format!("0:a:{first}{}", if required { "" } else { "?" })];
     }
     let mut graph = String::new();
-    for i in 0..tracks {
+    for i in &tracks {
         graph.push_str(&format!("[0:a:{i}]aformat=channel_layouts=stereo[a{i}];"));
     }
-    for i in 0..tracks {
+    for i in &tracks {
         graph.push_str(&format!("[a{i}]"));
     }
-    graph.push_str(&format!("amix=inputs={tracks}:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mix]"));
+    graph.push_str(&format!(
+        "amix=inputs={}:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mix]",
+        tracks.len()
+    ));
     vec!["-filter_complex".into(), graph, "-map".into(), "[mix]".into()]
 }
 
@@ -641,5 +645,16 @@ mod tests {
         // One track: nothing to mix.
         let cmd = render(&source(), None, &EncodeOptions::default(), "libx264", Pass::Single);
         assert!(!cmd.contains("-filter_complex"), "{cmd}");
+
+        // A track FFmpeg can't decode is never mapped, wherever it is.
+        let gap = MediaInfo { audio_tracks: 2, unreadable_audio: vec![1], ..source() };
+        let cmd = render(&gap, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains("[a0][a2]amix=inputs=2:") && !cmd.contains("0:a:1"), "{cmd}");
+        let second = MediaInfo { unreadable_audio: vec![0], ..source() };
+        let cmd = render(&second, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains("-map 0:a:1? -c:a aac") && !cmd.contains("-filter_complex"), "{cmd}");
+        let none = MediaInfo { has_audio: false, audio_tracks: 0, unreadable_audio: vec![0], ..source() };
+        let cmd = render(&none, None, &EncodeOptions::default(), "libx264", Pass::Single);
+        assert!(cmd.contains(" -an ") && !cmd.contains("0:a:"), "{cmd}");
     }
 }

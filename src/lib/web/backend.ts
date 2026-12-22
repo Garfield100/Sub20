@@ -171,6 +171,7 @@ async function run(job: Job) {
     }
     const options = { ...request.options, codec };
     const plan = planner.plan(source, request.trim, options, await gpuMostShortSide(source, outputFps(source, options), codec));
+    for (const note of plan.notes) emit({ type: "log", id, line: note });
     emit({ type: "progress", id, phase: "analyzing", percent: 0, speed: null, etaSeconds: null, outBytes: 0 });
     let started = false;
     const settings = { bitrateMode: "constant", hardware: "no-preference", mixAudio: request.options.mixAudio, toneMap: true, codec } as const;

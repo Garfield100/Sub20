@@ -39,7 +39,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 - **T7:** neither the site nor the README says anything about metadata.
 - **Not fixed here:** FFmpeg prints the source's tags, the location among them, into the job's log, which Copy diagnostics puts on the clipboard to be pasted in public.
 
-### P6-T2: A sound track FFmpeg can't decode doesn't stop the job
+### P6-T2: A sound track FFmpeg can't decode doesn't stop the job [built 2026-12-21, manual check pending]
 **Depends on:** P6-T1. **Model:** Opus.
 
 **Reproduced:** a clip whose second track is `apple_apac` fails on the GPU and again on the CPU ("Decoding requested, but no decoder found for: apple_apac"), and nothing is saved. `probe.rs` counts every sound track, and `command::audio_input` mixes them all by default. The same clip works with the first track alone. iPhone 16 and newer are reported to record such a track by default; no real clip has been tried.
@@ -53,6 +53,13 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 **Test clip:** generate a MOV with two AAC tracks, then rename the second track's `mp4a` sample entry to `apac` and its `esds` box to `dapa`. FFprobe 9.0.2 then reads it as `apple_apac`. An older FFmpeg (CI) may name it differently; the test must hold there too.
 
 **Acceptance.** Automated: an e2e encode of that clip that lands with the first track heard, on the encoder it started with; Lite's half through its unit seam. Manual, must-pass only if the owner gets a clip: one iPhone 16 or newer video on default settings compresses with sound. **Blocks:** none.
+
+**Built:**
+- **Found before planning, not retried after a failure.** `probe` leaves out the tracks FFmpeg can't decode, so the plan's count, its bitrates (a silent result gives the sound's share to the picture) and the window's facts are right before the job starts, no hardware fallback is spent, and a two-pass job doesn't lose its first pass. `engine.rs` is unchanged.
+- **The rule:** FFprobe gives no `sample_fmt` for a track it has no decoder for, whatever it calls the codec. That only raises the suspicion; a 0.1 s decode settles it, and a check that times out or can't start keeps the track. Ordinary clips have no such track, so they cost nothing more. A decoder that opens and then fails on every packet isn't caught.
+- **The test clip** is made by renaming boxes, as above, with the unreadable track second, first, both, and second in a two-pass job. The encoder is the automatic one, so a machine with a GPU checks that the job stays on it.
+- **Lite was worse than failing:** with the unreadable track second it failed, and with it first it saved a silent video though the other track could be read. `sortSound` (`mix.ts`) picks among the readable ones. Checked by hand in headless Edge on the same clips; its unit test uses tracks that only say whether they can be decoded.
+- **The window:** the facts say "1 sound track can't be read", and a clip left with none says so when it is finished.
 
 ### P6-T3: A clip that already fits doesn't grow [done 2026-12-21]
 **Depends on:** none. **Model:** Opus.

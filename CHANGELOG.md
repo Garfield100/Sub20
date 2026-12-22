@@ -33,6 +33,10 @@ What changed in each release. The format follows
   AV1 to H.264, or when it was already heavily compressed. The desktop app
   only, not Sub20 Lite.
 - A result that isn't smaller than its source no longer says "down from".
+- A video with a sound track Sub20 can't read, such as the spatial one
+  newer iPhones are reported to add, is compressed with the tracks it can
+  read instead of failing. If there are none, it is saved without sound and
+  the finished clip says so. Sub20 Lite too.
 
 ## [0.9.6] - 2026-11-22
 

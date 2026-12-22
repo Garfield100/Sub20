@@ -173,6 +173,7 @@
     seek(edge === "start" ? clip.start : clip.end, true);
   }
 
+  const wantsSound = $derived(app.options.audio !== "none" || app.options.audioOnly);
   const facts = $derived.by(() => {
     const info = clip.info;
     const parts = [`${info.displayWidth}×${info.displayHeight}`];
@@ -187,12 +188,22 @@
       );
     }
     // Several sound tracks usually means game and microphone kept apart.
-    if (info.audioTracks > 1 && (app.options.audio !== "none" || app.options.audioOnly)) {
+    if (info.audioTracks > 1 && wantsSound) {
       const mixed = backend.can.mixAudio && app.options.mixAudio;
       parts.push(`${info.audioTracks} sound tracks, ${mixed ? "mixed" : "only the first is kept"}`);
     }
+    // Such as `apac`, which FFmpeg has no decoder for. With no other track, the finished clip says so too.
+    const unreadable = info.unreadableAudio.length;
+    if (unreadable && wantsSound) {
+      parts.push(info.hasAudio ? `${unreadable === 1 ? "1 sound track" : `${unreadable} sound tracks`} can't be read` : "its sound can't be read");
+    }
     return parts.join(", ");
   });
+
+  /** Why the finished clip is silent, when the source wasn't. */
+  const lostSound = $derived(
+    wantsSound && !clip.info.hasAudio && clip.info.unreadableAudio.length ? "Sub20 can't read this video's sound, so the result has none." : "",
+  );
 
   const LOOK = {
     sharp: "Should look sharp",
@@ -240,7 +251,7 @@
       return settled(`A cut keeps ${span(kept)} of ${span(clip.result.duration)}, about ${megabytes(bytes)}, same quality.`);
     }
     if (clip.status === "done" && clip.result) {
-      return now(`Done: ${megabytes(clip.result.sizeBytes)}${downFrom(clip.result)}.`);
+      return now(`Done: ${megabytes(clip.result.sizeBytes)}${downFrom(clip.result)}.${lostSound && ` ${lostSound}`}`);
     }
     if (clip.status === "failed") return now(clip.error ?? "It failed.");
     if (clip.planError) return settled(clip.planError);
@@ -506,6 +517,7 @@
             {#if app.handOff === "copy"}<kbd>{copyKey}</kbd>{/if}
           </button>
         </div>
+        {#if lostSound}<p class="after muted">{lostSound}</p>{/if}
         <p class="after">
           {#if backend.can.files}
             <button type="button" class="link" onclick={() => backend.reveal(result.output).catch((e) => app.notify(String(e)))}>Show in folder</button>

@@ -130,6 +130,40 @@ describe("first run", () => {
 });
 
 describe("a clip from bench to Discord", () => {
+  test("sound that can't be read is said before and after", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&sound");
+    await page.getByLabel("Start time").waitFor();
+    const facts = (text: string) => page.locator(".stage header").getByText(text).waitFor();
+    await facts("its sound can't be read");
+    const inOptions = async (choose: () => Promise<unknown>) => {
+      await page.locator("button.options").click();
+      await choose();
+      await page.keyboard.press("Escape");
+    };
+    const soundOnly = async () => {
+      await page.getByText("More", { exact: true }).click();
+      await page.getByRole("switch", { name: /^Keep only the sound/ }).press("Space");
+    };
+    await inOptions(soundOnly);
+    await page.locator(".status").getByText("so there is none to save").waitFor();
+    await inOptions(soundOnly);
+    await page.getByRole("list", { name: "What will come out" }).waitFor();
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    const said = "Sub20 can't read this video's sound, so the result has none.";
+    await page.locator(".status").getByText(said).waitFor({ timeout: 40_000 });
+    await shot(page, "sound-lost");
+    // With the sound turned off nobody asked for it, so nothing is said.
+    await inOptions(() => page.getByRole("radio", { name: "None", exact: true }).click());
+    await page.locator(".status").getByText(said).waitFor({ state: "detached" });
+    await inOptions(() => page.getByRole("radio", { name: "AAC", exact: true }).click());
+    // The game clip keeps its two readable tracks, and its result says nothing of the kind.
+    await page.getByRole("button", { name: /clutch-1v4-ranked/ }).first().click();
+    await facts("2 sound tracks, mixed, 1 sound track can't be read");
+    assert.equal(await page.locator(".status").getByText(said).count(), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("adding, trimming by mouse, compressing, the result and Cut", { timeout: 90_000 }, async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();

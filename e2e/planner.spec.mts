@@ -23,7 +23,7 @@ test("the mock plans as the Rust planner does", { skip: !wasm && "plan.wasm isn'
     const source = (width: number, height: number, duration: number, fps: number, mb: number, codec: string, audioKbps = 160) => ({
       duration, sizeBytes: Math.round(mb * 1048576), hasVideo: true, hasAudio: true, width, height, displayWidth: width,
       displayHeight: height, rotation: 0, fps, videoCodec: codec, pixelFormat: "yuv420p",
-      videoKbps: (mb * 8192) / duration - audioKbps, audioCodec: "aac", audioKbps, audioChannels: 2, audioTracks: 1, hdr: null,
+      videoKbps: (mb * 8192) / duration - audioKbps, audioCodec: "aac", audioKbps, audioChannels: 2, audioTracks: 1, unreadableAudio: [], hdr: null,
     });
     const SOURCES = [
       source(3840, 2160, 72.4, 60, 612, "hevc"),
@@ -33,6 +33,7 @@ test("the mock plans as the Rust planner does", { skip: !wasm && "plan.wasm isn'
       source(1080, 1920, 18.6, 30, 46.2, "h264"),
       source(1280, 720, 300, 24, 180, "h264", 96),
       source(854, 480, 95, 30, 30, "h264", 64),
+      { ...source(1920, 1080, 30, 60, 60, "hevc"), hasAudio: false, audioTracks: 0, unreadableAudio: [0] },
     ];
     const SIZES = [8, 10, 20, 50, 500];
     const CODECS = ["h264", "hevc", "av1"] as const;

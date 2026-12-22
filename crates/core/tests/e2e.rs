@@ -784,6 +784,92 @@ async fn a_microphone_on_its_own_track_is_mixed_in() {
     assert!(loudest < -60.0, "only the silent first track should be kept, loudest sample {loudest} dB");
 }
 
+/// A MOV with two tones on two tracks, of which FFmpeg has no decoder for
+/// those in `unreadable`: made as AAC, then renamed to `apac`, a spatial
+/// format of Apple's.
+async fn make_with_unreadable_sound(tools: &Tools, path: &Path, unreadable: &[usize]) {
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=4"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=880:duration=4"])
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+        .args(["-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "could not make the test video: {}", out.stderr);
+
+    let mut bytes = std::fs::read(path).unwrap();
+    let find = |bytes: &[u8], name: &[u8], from: usize| {
+        bytes[from..].windows(name.len()).position(|w| w == name).map(|at| from + at)
+    };
+    // The sound description box: one entry, then its size and name.
+    let mut from = find(&bytes, b"moov", 0).unwrap();
+    for track in 0..2 {
+        let entry = (from..bytes.len() - 4)
+            .find(|&at| bytes[at..].starts_with(b"mp4a") && bytes[at - 8..at - 4] == [0, 0, 0, 1])
+            .expect("a sound track's entry");
+        let esds = find(&bytes, b"esds", entry).expect("its decoder settings");
+        if unreadable.contains(&track) {
+            bytes[entry..entry + 4].copy_from_slice(b"apac");
+            bytes[esds..esds + 4].copy_from_slice(b"dapa");
+        }
+        from = esds + 4;
+    }
+    std::fs::write(path, bytes).unwrap();
+
+    for track in 0..2 {
+        let mut cmd = tools.ffmpeg();
+        cmd.arg("-i").arg(path).args(["-map", &format!("0:a:{track}"), "-f", "null", "-"]);
+        let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+        assert_eq!(out.ok, !unreadable.contains(&track), "track {track}: {}", out.stderr);
+    }
+}
+
+/// Mixing in a track FFmpeg has no decoder for failed the job on the GPU,
+/// then on the CPU, and nothing was saved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sound_track_ffmpeg_cant_decode_is_left_out() {
+    let Some(b) = bench().await else { return };
+    // The encoder is the automatic one, so a GPU must keep the job; Max is
+    // two passes, where only the second has sound.
+    let options = EncodeOptions { target_mb: 2.0, ..Default::default() };
+    let two_pass = EncodeOptions { encoder: Some("libx264".into()), effort: Effort::Max, ..options.clone() };
+    for (name, unreadable, options) in [
+        ("second", &[1][..], &options),
+        ("first", &[0], &options),
+        ("both", &[0, 1], &options),
+        ("two-pass", &[1], &two_pass),
+    ] {
+        let input = b.root.join(format!("{name}.mov"));
+        make_with_unreadable_sound(&b.tools, &input, unreadable).await;
+        let (id, done) = b.engine.submit_and_wait(spec(&input, options.clone()));
+        let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}: {e}"));
+
+        let events: Vec<_> = b.events.all().into_iter().filter(|e| e.id() == id).collect();
+        let started = events.iter().find_map(|e| match e {
+            JobEvent::Started { encoder, .. } => Some(encoder.clone()),
+            _ => None,
+        });
+        assert_eq!(started.as_deref(), Some(result.encoder.as_str()), "{name}: stays on its encoder");
+        assert!(!events.iter().any(|e| matches!(e, JobEvent::Fallback { .. })), "{name}: no hardware failure");
+        assert!(
+            events.iter().any(|e| matches!(e, JobEvent::Log { line, .. } if line.contains("Sub20 can't read"))),
+            "{name}: the log says so"
+        );
+        assert!(result.size_bytes <= 2 * MB);
+
+        let out = probe::probe(&b.tools, &result.output).await.unwrap();
+        if unreadable.len() == 2 {
+            assert!(!out.has_audio && out.has_video, "{name}: the video without sound");
+        } else {
+            assert_eq!(out.audio_tracks, 1, "{name}");
+            let loudest = max_volume(&b.tools, &result.output).await;
+            assert!(loudest > -21.0, "{name}: the other track is heard, loudest sample {loudest} dB");
+        }
+    }
+    no_leftovers(&b.root);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_input_fails_with_a_readable_message() {
     let Some(b) = bench().await else { return };
