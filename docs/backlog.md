@@ -45,3 +45,5 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **The changelog page has two `h1`s** (P6-T7). Check-free. S.
 - **Lite can hold the same size twice** (`loadSettings` in `web/backend.ts`), added in Settings before P6-T6: the size picker and Settings then fail to draw. Drop repeats when the settings load, as `tidy()` does. Check-free. S.
 - **Lite keeps the old size list** (P6-T8): `loadSettings` in `web/backend.ts` has no `tidy()`, so a returning visitor still sees 500 MB and not 100 MB. Move an old default list on, with the entry above. Check-free. S.
+- **FFmpeg outlives a killed Sub20** (P6-T4): after a crash its encode runs on until it finishes, and the unfinished file goes only at a later start. A Windows job object that closes with the app would stop both. M.
+- **The number fields in Options take no comma** (P6-T6): `number` in `OptionsSheet.svelte`. Check-free. S.
