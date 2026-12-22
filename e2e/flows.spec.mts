@@ -130,6 +130,40 @@ describe("first run", () => {
 });
 
 describe("a clip from bench to Discord", () => {
+  test("the plan names the bitrate the encode will use", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByRole("button", { name: /birthday-candles/ }).first().click();
+    const planned = page.getByRole("list", { name: "What will come out" });
+    const shows = (text: string) => planned.getByText(text, { exact: true }).waitFor();
+    const setSize = async (mb: string) => {
+      await page.getByRole("button", { name: /size limit/ }).click();
+      await page.getByLabel("Another size in MB").fill(mb);
+      await page.keyboard.press("Enter");
+    };
+    // 46.2 MB in 18.6 s is about 20.2 Mbps, which the graphics card gets 1.5 times of, not 1 GB's 450.
+    await setSize("1024");
+    await shows("H.264, 30.3 Mbps");
+    // The CPU's encoder gets 2.5 times, and the plan follows the encoder switched off in Settings.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: /^H\.264/ }).first().press("Space");
+    await page.keyboard.press("Escape");
+    await shows("H.264, 50.5 Mbps");
+    // Switched on again while the clip compresses: canceled, it shows the graphics card's plan.
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    await page.getByRole("button", { name: /^Cancel/ }).first().waitFor();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: /^H\.264/ }).first().press("Space");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Cancel/ }).first().click();
+    await planned.getByText("Canceled", { exact: true }).waitFor();
+    await shows("H.264, 30.3 Mbps");
+    // A clip that needs the whole size is planned to fill it.
+    await setSize("20");
+    await shows("H.264, 8.7 Mbps");
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("a result cut short by its source says so until it is cut", { timeout: 60_000 }, async () => {
     const { page, errors } = await open("?clips&short");
     await page.getByRole("button", { name: /^Compress/ }).click();

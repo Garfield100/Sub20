@@ -17,8 +17,10 @@ export interface Planner {
   /**
    * The plan for a clip; throws the planner's advice when it can't fit.
    * `mostShortSide` is the largest short side the encoder takes (`gpu.ts`).
+   * `encoder` is an FFmpeg encoder's name, for the plan as the desktop app
+   * shows it (`e2e/planner.spec.mts`); Lite has none to name.
    */
-  plan(source: MediaInfo, trim: Trim | null, options: EncodeOptions, mostShortSide?: number | null): Plan;
+  plan(source: MediaInfo, trim: Trim | null, options: EncodeOptions, mostShortSide?: number | null, encoder?: string | null): Plan;
   /** The next video bitrate after a result landed `size` bytes against `target`. */
   lowerBitrate(videoKbps: number, size: number, target: number, duration: number): number;
   /** How many times a too-large result is encoded again. */
@@ -44,12 +46,12 @@ async function instantiate(bytes?: BufferSource): Promise<Planner> {
   }
   const { instance } = await WebAssembly.instantiate(source, {});
   const wasm = instance.exports as unknown as Exports;
-  const encoder = new TextEncoder();
+  const utf8 = new TextEncoder();
   const decoder = new TextDecoder();
 
   return {
-    plan(source, trim, options, mostShortSide = null) {
-      const request = encoder.encode(JSON.stringify({ source, trim, options, mostShortSide }));
+    plan(source, trim, options, mostShortSide = null, encoder = null) {
+      const request = utf8.encode(JSON.stringify({ source, trim, options, mostShortSide, encoder }));
       const ptr = wasm.alloc(request.length);
       new Uint8Array(wasm.memory.buffer, ptr, request.length).set(request);
       const packed = wasm.plan(ptr, request.length);

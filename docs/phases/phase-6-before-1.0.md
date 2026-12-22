@@ -111,7 +111,7 @@ From reading the code, **not reproduced: failing test first.**
 - **What counts as short:** `record.md`, "Stated lengths". The result is still saved, since it is what can be had, but never takes the original's place or name.
 - **Where it is said:** the stage, both lists in History, and the notice for a single watched clip. A notice for several clips doesn't single one out; History does. The words are "ends early", because Cut is the name of an action.
 - **Not done:** a picture that stops while the sound goes on isn't noticed (the longest track counts). The other way round, some healthy sources are said to end early, and Replace leaves them: a stated length that is a dropped track's (muted sound, subtitles, or the picture's with "sound only"), a Matroska file whose timestamps start late, and a silent clip that stands still for most of its length. The message says "may be damaged" for that reason, and gives how much is missing. Lite doesn't compare lengths; it never touches the original.
-- **The full-disk e2e test** runs on Linux only (a link to `/dev/full`), so its first run is CI's.
+- **The full-disk e2e test** runs on Linux only (a link to `/dev/full`); it passed in CI.
 
 ### P6-T6: Numbers in: a size typed with a comma, and no NaN on screen [done 2026-12-21]
 **Depends on:** P6-T7 (the same session, no shared code). **Model:** Sonnet.
@@ -183,7 +183,7 @@ The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (
 - **The notes on each release** (`collect-release.mjs`) still said signing "is being set up". They now say it is planned, and that nobody has tried the installed app on Linux.
 - **The location, end to end:** generated MP4, MOV and MKV clips with a location, title, author, track name and chapter went through the engine on `h264_nvenc`, `libx264` and `hevc_nvenc`, and through a cut. None of it was in the 12 files (their bytes and FFprobe), the job events or the diagnostics text; the same search finds it in the sources and in FFmpeg's raw log.
 
-### P6-T9: The bitrate shown is the bitrate used
+### P6-T9: The bitrate shown is the bitrate used [done 2026-12-21]
 **Depends on:** P6-T3, P6-T5, P6-T8. **Model:** Opus.
 
 Added on 2026-12-21 (owner: for 1.0, not holding 0.9.7). P6-T3 caps the bitrate in the engine (`plan::source_cap`), so the plan row (`Stage.svelte`, both places) can name a figure the encode won't use: "18.8 Mbps" for a clip encoded at 6.8.
@@ -198,6 +198,13 @@ Added on 2026-12-21 (owner: for 1.0, not holding 0.9.7). P6-T3 caps the bitrate 
 - Correct CLAUDE.md's Engine decisions and P6-T3's comments, which say the cap is the engine's and not the plan's.
 
 **Acceptance.** Automated: a unit test that the plan's bitrate equals the engine's starting bitrate before `first_aim`, for capped, uncapped, trimmed and typed cases; the planner spec; a window spec for the plan row. Manual: none.
+
+**Built:** 2026-12-21.
+- **One home:** `Plan::for_encoder` applies the cap to a plan already made, and `source_cap` is private to it. A step after planning, not an argument of `plan`, because the picture and the verdict are chosen from the full budget, and because a fall back to the CPU needs the uncapped plan again (2.5 times, against NVENC's 1.5).
+- **The engine starts where it did:** `plan::first_try` is the lower of `first_aim` and the cap, as before, so no result changes.
+- **Which encoder:** `Engine::estimate` picks it with the job's own rule (`choose_encoder`), so an encoder switched off in Settings counts. It never waits for the encoder test, which takes seconds at startup: it gives the uncapped plan until then, and the window plans again when the report arrives or an encoder is switched.
+- **`expected_bytes`** is read only for "sound only" and by the mock's simulated encode; it follows the capped bitrate anyway.
+- **Lite** isn't reached without a rule of its own, so its backlog entry stays, with what is missing.
 
 ---
 

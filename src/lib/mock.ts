@@ -154,7 +154,8 @@ function spoken(seconds: number): string {
   return m === 0 ? unit(h, "hour") : `${unit(h, "hour")} ${unit(m, "minute")}`;
 }
 
-export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOptions): Plan {
+/** `encoder` is the FFmpeg encoder that will run, for the cap `Plan::for_encoder` sets in Rust. */
+export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOptions, encoder: string | null = null): Plan {
   const start = trim?.start ?? 0;
   const end = Math.min(trim?.end ?? source.duration, source.duration);
   const duration = end - start;
@@ -187,8 +188,9 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   // Same rule as plan.rs: weighted density, a cap for pictures shrunk under
   // 720p, and the size with the best verdict (good is good enough).
   const RANK: Quality[] = ["sharp", "good", "soft", "rough"];
+  const EFFICIENCY: Record<string, number> = { h264: 1, hevc: 1.5, av1: 1.8 };
+  const efficiency = EFFICIENCY[options.codec];
   const rate = (side: number): Quality => {
-    const efficiency = { h264: 1, hevc: 1.5, av1: 1.8 }[options.codec];
     const megapixels = ((width * side) / short) * ((height * side) / short) / 1e6;
     const density = (kbps * efficiency) / (megapixels * Math.sqrt(Math.min(2, Math.max(0.8, fps / 30))));
     const byBits = density >= 1400 ? 0 : density >= 550 ? 1 : density >= 220 ? 2 : 3;
@@ -210,12 +212,26 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
     const even = (v: number) => Math.max(2, Math.floor(v / 2) * 2);
     [width, height] = [even((width * side) / short), even((height * side) / short)];
   }
+  // What the source justifies, never under what looks sharp (`source_cap`).
+  const from = EFFICIENCY[source.videoCodec ?? ""];
+  let videoKbps = Math.round(video);
+  let expectedBytes = options.targetMb * 1024 * 1024;
+  if (encoder && !fixed && !options.audioOnly && from && source.videoKbps && source.videoKbps > 0) {
+    const headroom = encoder.endsWith("_nvenc") ? 1.5 : 2.5;
+    const justified = source.videoKbps * Math.max(1, from / efficiency) * headroom * (trimmed ? 1.5 : 1);
+    const sharp = 1400 / (efficiency / (((width * height) / 1e6) * Math.sqrt(Math.min(2, Math.max(0.8, fps / 30)))));
+    const cap = Math.ceil(Math.max(justified, sharp));
+    if (cap < videoKbps) {
+      videoKbps = cap;
+      expectedBytes = Math.min(expectedBytes, ((cap + audioKbps) * 1000 / 8) * duration);
+    }
+  }
   return {
     start, duration, trimmed, targetBytes: options.videoKbps ? null : options.targetMb * 1024 * 1024,
-    videoKbps: Math.round(video), audio: silent ? null : options.container === "mp4" ? "aac" : "opus",
+    videoKbps, audio: silent ? null : options.container === "mp4" ? "aac" : "opus",
     audioKbps, width, height, scaled: side < short,
     fpsCap: fps !== source.fps ? fps : null, quality,
-    expectedBytes: options.targetMb * 1024 * 1024, notes,
+    expectedBytes, notes,
   };
 }
 
@@ -240,6 +256,12 @@ const ENCODERS: EncoderStatus[] = (
   device: null,
 }));
 
+/** The encoder a job would run on: the one picked, or the first that works and isn't switched off. */
+const encoderFor = (options: EncodeOptions): string =>
+  options.encoder ??
+  ENCODERS.find((e) => e.codec === options.codec && e.state === "works" && !settings.disabledEncoders.includes(e.name))?.name ??
+  { h264: "libx264", hevc: "libx265", av1: "libsvtav1" }[options.codec];
+
 let history: HistoryEntry[] = [];
 const listeners = new Set<(event: JobEvent) => void>();
 const timers = new Map<string, number>();
@@ -253,12 +275,12 @@ function simulate(id: string, job: CompressRequest, origin: "manual" | "watch" =
   const demo = added.get(job.path)!;
   let plan: Plan;
   try {
-    plan = planFor(demo.info, job.trim, job.options);
+    plan = planFor(demo.info, job.trim, job.options, encoderFor(job.options));
   } catch (error) {
     window.setTimeout(() => emit({ type: "failed", id, error: String(error) }), 300);
     return;
   }
-  const encoder = job.options.codec === "av1" ? "libsvtav1" : `${job.options.codec}_nvenc`;
+  const encoder = encoderFor(job.options);
   const seconds = Math.min(14, 3 + plan.duration / 8);
   const begun = performance.now() + 500;
   emit({ type: "queued", id, input: job.path, origin });
@@ -435,7 +457,7 @@ export const mockBackend: Backend = {
     const ratio = demo.info.displayWidth / demo.info.displayHeight;
     return paint(demo, at, Math.round(540 * ratio), 540);
   },
-  estimate: async (source, trim, options) => planFor(source, trim, options),
+  estimate: async (source, trim, options) => planFor(source, trim, options, encoderFor(options)),
   compress: async (jobs) =>
     jobs.map((job, index) => {
       const id = `demo-${nextId++}`;

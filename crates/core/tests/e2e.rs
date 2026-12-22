@@ -159,13 +159,24 @@ async fn a_clip_that_already_fits_is_not_blown_up_to_the_limit() {
         ..EncodeOptions::default()
     };
 
+    // The window's plan names the capped bitrate as soon as it is known which encoders work.
+    let planned = plan::plan(&source, None, &options("libx264")).unwrap();
+    assert_eq!(b.engine.estimate(&source, None, &options("libx264")).unwrap(), planned);
+    b.engine.hardware(false).await.unwrap();
+    let shown = b.engine.estimate(&source, None, &options("libx264")).unwrap();
+    assert!(shown.video_kbps < planned.video_kbps, "{} of {}", shown.video_kbps, planned.video_kbps);
+
     let (_, done) = b.engine.submit_and_wait(spec(&input, options("libx264")));
     let result = done.await.unwrap().expect("the job should succeed");
     // The headroom is on the video; the encoder's drift gets a tenth.
     let most = source.size_bytes as f64 * 2.5 * 1.1;
     assert!((result.size_bytes as f64) < most, "{} bytes from {}", result.size_bytes, source.size_bytes);
-    let planned = plan::plan(&source, None, &options("libx264")).unwrap();
-    assert_eq!(result.video_kbps, plan::source_cap(encoders::find("libx264").unwrap(), &source, &planned).unwrap());
+    assert_eq!(result.video_kbps, shown.video_kbps, "the bitrate shown is the bitrate used");
+    let started = b.events.all().into_iter().find_map(|e| match e {
+        JobEvent::Started { video_kbps, .. } => Some(video_kbps),
+        _ => None,
+    });
+    assert_eq!(started, Some(shown.video_kbps));
 
     // A typed bitrate stays as typed.
     let typed = EncodeOptions { video_kbps: Some(f64::from(result.video_kbps) * 2.0), ..options("libx264") };

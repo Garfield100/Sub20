@@ -8,6 +8,7 @@
 //! answer from the packed pointer and length it returns.
 
 use serde::Deserialize;
+use sub20_core::encoders;
 use sub20_core::job::{EncodeOptions, Trim};
 use sub20_core::plan::{self, Plan};
 use sub20_core::MediaInfo;
@@ -20,6 +21,10 @@ struct Request {
     /// The largest short side the browser's encoder takes at this frame rate.
     #[serde(rename = "mostShortSide", default)]
     most_short_side: Option<u32>,
+    /// The FFmpeg encoder that will run, for a plan as it carries it out
+    /// (`Plan::for_encoder`). Lite names none: its browser's isn't one.
+    #[serde(default)]
+    encoder: Option<String>,
 }
 
 /// `{"plan": …}`, or `{"error": "…"}` with the planner's advice.
@@ -34,7 +39,10 @@ enum Answer {
 pub fn plan_json(request: &str) -> String {
     let answer = match serde_json::from_str::<Request>(request) {
         Ok(r) => match plan::plan_within(&r.source, r.trim, &r.options, r.most_short_side) {
-            Ok(plan) => Answer::Plan(plan),
+            Ok(plan) => Answer::Plan(match r.encoder.as_deref().and_then(encoders::find) {
+                Some(encoder) => plan.for_encoder(encoder, &r.source),
+                None => plan,
+            }),
             Err(e) => Answer::Error(e.to_string()),
         },
         Err(e) => Answer::Error(format!("The planner couldn't read the request ({e}).")),
@@ -113,6 +121,18 @@ mod tests {
             plan_json(&format!(r#"{{"source":{SOURCE},"trim":null,"options":{options},"mostShortSide":720}}"#));
         let value: serde_json::Value = serde_json::from_str(&answer).unwrap();
         assert_eq!(value["plan"]["height"], 720, "{answer}");
+    }
+
+    #[test]
+    fn a_plan_for_an_encoder_keeps_to_what_the_source_justifies() {
+        let options = serde_json::to_string(&EncodeOptions { target_mb: 500.0, ..EncodeOptions::default() }).unwrap();
+        let kbps = |encoder: &str| {
+            let answer = plan_json(&format!(r#"{{"source":{SOURCE},"trim":null,"options":{options}{encoder}}}"#));
+            let value: serde_json::Value = serde_json::from_str(&answer).unwrap();
+            value["plan"]["videoKbps"].as_u64().unwrap()
+        };
+        assert_eq!(kbps(r#","encoder":"h264_nvenc""#), 39_000);
+        assert!(kbps("") > 60_000);
     }
 
     #[test]

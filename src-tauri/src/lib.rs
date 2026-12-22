@@ -24,7 +24,7 @@ use sub20_core::cut::Cut;
 use sub20_core::hardware::Report;
 use sub20_core::history::Entry;
 use sub20_core::job::{EncodeOptions, JobEvent, JobId, JobSpec, Origin, Trim};
-use sub20_core::plan::{self, Plan};
+use sub20_core::plan::Plan;
 use sub20_core::settings::{OutputMode, Settings};
 use sub20_core::watch::{self, Arrival, WatchStatus, Watcher};
 use sub20_core::watched::{WatchedJob, WatchedJobs};
@@ -384,8 +384,13 @@ async fn preview_frame(state: State<'_, AppState>, path: PathBuf, at: f64) -> Co
 /// What a job would do, without doing it. Cheap; the window calls it while
 /// a trim handle is being dragged.
 #[tauri::command]
-fn estimate(info: MediaInfo, trim: Option<Trim>, options: EncodeOptions) -> CommandResult<Plan> {
-    plan::plan(&info, trim, &options).map_err(text)
+fn estimate(
+    state: State<'_, AppState>,
+    info: MediaInfo,
+    trim: Option<Trim>,
+    options: EncodeOptions,
+) -> CommandResult<Plan> {
+    state.engine.estimate(&info, trim, &options).map_err(text)
 }
 
 #[derive(Deserialize)]

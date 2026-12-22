@@ -60,23 +60,34 @@ test("the mock plans as the Rust planner does", { skip: !wasm && "plan.wasm isn'
       }
     };
 
+    // No encoder named, then the headroom a graphics card gets and the CPU's.
+    const ENCODERS = { h264: [null, "h264_nvenc", "libx264"], hevc: [null, "hevc_nvenc", "libx265"], av1: [null, "av1_nvenc", "libsvtav1"] };
+
     let cases = 0;
+    let capped = 0;
     for (const info of SOURCES)
       for (const targetMb of SIZES)
         for (const codec of CODECS)
           for (const sound of SOUND)
             for (const choice of CHOICES)
               for (const trim of TRIMS(info.duration)) {
-              const options = { ...DEFAULT_OPTIONS, targetMb, codec, ...sound, ...choice };
-              const mock = outcome(() => planFor(info, trim, options) as unknown as Record<string, unknown>);
-              const real = outcome(() => rust.plan(info, trim, options) as unknown as Record<string, unknown>);
-              cases++;
-              if (JSON.stringify(mock) !== JSON.stringify(real)) return { cases, first: { info, targetMb, codec, sound, choice, trim, mock, real } };
-            }
-    return { cases, first: null };
+                let whole: unknown;
+                for (const encoder of ENCODERS[codec]) {
+                  const options = { ...DEFAULT_OPTIONS, targetMb, codec, ...sound, ...choice };
+                  const mock = outcome(() => planFor(info, trim, options, encoder) as unknown as Record<string, unknown>);
+                  const real = outcome(() => rust.plan(info, trim, options, null, encoder) as unknown as Record<string, unknown>);
+                  cases++;
+                  if (JSON.stringify(mock) !== JSON.stringify(real))
+                    return { cases, capped, first: { info, targetMb, codec, sound, choice, trim, encoder, mock, real } };
+                  if (!encoder) whole = real.videoKbps;
+                  else if (real.videoKbps !== whole) capped++;
+                }
+              }
+    return { cases, capped, first: null };
   });
   assert.equal(result.first, null, `the planners disagree (case ${result.cases}): ${JSON.stringify(result.first, null, 2)}`);
   assert.ok(result.cases >= 972, `only ${result.cases} cases`);
+  assert.ok(result.capped >= 500, `only ${result.capped} capped`);
   assert.deepEqual(errors, []);
   await page.close();
 });

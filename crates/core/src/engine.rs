@@ -17,7 +17,7 @@ use crate::error::{Error, IoContext, Result};
 use crate::ffmpeg::Tools;
 use crate::hardware::{self, Report};
 use crate::history::{self, Entry, History};
-use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase};
+use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase, Trim};
 use crate::output;
 use crate::plan::{self, lower_bitrate, Plan, SIZE_RETRIES};
 use crate::probe::{self, MediaInfo};
@@ -278,6 +278,20 @@ impl Engine {
         Ok(report)
     }
 
+    /// What a job would do, without doing it: the plan as the encoder the job
+    /// would pick carries it out. Never waits for the encoder test; while that
+    /// runs the plan is the one every encoder starts from, and the window asks
+    /// again once it has the report.
+    pub fn estimate(&self, info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions) -> Result<Plan> {
+        let planned = plan::plan(info, trim, options)?;
+        let Some(report) = self.inner.report.try_lock().ok().and_then(|slot| slot.clone()) else { return Ok(planned) };
+        let disabled = self.inner.settings.get().disabled_encoders.into_iter().collect();
+        Ok(match choose_encoder(&report, options, &disabled) {
+            Ok((encoder, _)) => planned.for_encoder(encoder, info),
+            Err(_) => planned, // The job itself says why.
+        })
+    }
+
     pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
         probe::probe(&self.tools()?, path).await
     }
@@ -430,9 +444,7 @@ impl Engine {
         let input = absolute(&spec.input)?;
         let info = probe::probe(&tools, &input).await?;
         let planned = plan::plan(&info, spec.trim, &spec.options)?;
-        // The picture a hardware encoder at its floor steps down to replaces it (`plan::smaller`).
-        let mut plan = planned.clone();
-        for note in &plan.notes {
+        for note in &planned.notes {
             self.log(id, note.clone());
         }
 
@@ -453,6 +465,10 @@ impl Engine {
             }
             (choice.0, choice.1.map(|(from, _)| from))
         };
+
+        // The plan the window shows. From here on its picture is what counts: a step down
+        // replaces it (`plan::smaller`), and each encoder's bitrate comes from `start_at`.
+        let mut plan = planned.for_encoder(encoder, &info);
 
         // Where things go.
         let extension = command::extension(&plan, &spec.options);
@@ -494,33 +510,18 @@ impl Engine {
                 },
             );
         }
-        // For a size target, a first try aims under the plan where the encoder is known to
-        // overshoot, and never over what the source justifies. Two passes were never measured
-        // against the aim, so they keep the plan.
-        let aim = |encoder: Encoder, video_kbps: u32| {
-            if planned.target_bytes.is_none() {
-                return video_kbps;
+        // What an encoder's tries start from (`plan::first_try`).
+        let start_at = |encoder: Encoder| {
+            let shown = planned.for_encoder(encoder, &info).video_kbps;
+            if shown < planned.video_kbps {
+                self.log(id, format!("The source needs no more than {shown} kbps here, so it doesn't fill the size."));
             }
-            let aimed = if command::uses_two_passes(encoder, &spec.options) {
-                video_kbps
-            } else {
-                plan::first_aim(encoder.name, video_kbps)
-            };
-            match plan::source_cap(encoder, &info, &planned) {
-                Some(cap) if cap < aimed => {
-                    self.log(
-                        id,
-                        format!("The source needs no more than {cap} kbps here, so it doesn't fill the size."),
-                    );
-                    cap
-                }
-                _ => aimed,
-            }
+            plan::first_try(&planned, encoder, &info, command::uses_two_passes(encoder, &spec.options))
         };
         // Only automatic resolution steps down, never under its smallest: Original and a
         // fixed size promise the picture they name.
         let step_floor = spec.options.auto_resolution.then_some(spec.options.min_auto_height);
-        let mut video_kbps = aim(encoder, plan.video_kbps);
+        let mut video_kbps = start_at(encoder);
         let mut stepped_down = false;
         let mut hardware_decode = spec.options.hardware_decode;
         let mut attempts = 0u32;
@@ -591,12 +592,12 @@ impl Engine {
                         fell_back_from.get_or_insert_with(|| encoder.name.to_string());
                         // After a step down the CPU starts over at the planned picture, as on a floor.
                         if stepped_down {
-                            plan = planned.clone();
+                            plan = planned.for_encoder(cpu, &info);
                             size_retries = 0;
                             previous_size = None;
                         }
                         if size_retries == 0 {
-                            video_kbps = aim(cpu, plan.video_kbps);
+                            video_kbps = start_at(cpu);
                         }
                         encoder = cpu;
                         continue;
@@ -668,8 +669,8 @@ impl Engine {
                     fell_back_from.get_or_insert_with(|| encoder.name.to_string());
                     encoder = cpu;
                     // The CPU hits low targets, so it encodes the planned picture.
-                    plan = planned.clone();
-                    video_kbps = aim(encoder, plan.video_kbps);
+                    plan = planned.for_encoder(encoder, &info);
+                    video_kbps = start_at(encoder);
                     size_retries = 0;
                     previous_size = None;
                 }

@@ -7,7 +7,7 @@
 //! node scripts/cargo.mjs run --release -p sub20-core --example perf -- [--mb 20] [--runs 3] [--first-try] [--encoder NAME]... FILE
 //!
 //! `--first-try` skips the engine's jobs and prints the plain run's size,
-//! the size of the engine's first attempt (`plan::first_aim`, `plan::source_cap`), as
+//! the size of the engine's first attempt (`plan::first_try`), as
 //! a share of the target. `--encoder` measures only the encoders named.
 //!
 //! Its settings, history and results stay in a scratch folder of its own;
@@ -123,8 +123,7 @@ async fn main() {
             options: &opts,
             encoder,
             device: report.device(name),
-            video_kbps: plan::first_aim(name, planned.video_kbps)
-                .min(plan::source_cap(encoder, &info, &planned).unwrap_or(u32::MAX)),
+            video_kbps: plan::first_try(&planned, encoder, &info, false),
             hardware_decode: opts.hardware_decode,
             pass: Pass::Single,
             tone_map: info.hdr.is_some() && report.tone_map,

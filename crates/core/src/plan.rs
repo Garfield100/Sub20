@@ -116,6 +116,10 @@ pub fn trim_window(source_duration: f64, trim: Option<Trim>) -> Result<(f64, f64
     Ok((trim.start, duration, !whole))
 }
 
+fn bytes_of(kbps: u32, duration: f64) -> u64 {
+    (f64::from(kbps) * 1000.0 / 8.0 * duration) as u64
+}
+
 fn even(value: f64) -> u32 {
     (((value / 2.0).floor() as u32) * 2).max(2)
 }
@@ -312,7 +316,7 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
             scaled: false,
             fps_cap: None,
             quality: Quality::Good,
-            expected_bytes: (f64::from(audio_kbps) * 1000.0 / 8.0 * duration) as u64,
+            expected_bytes: bytes_of(audio_kbps, duration),
             notes,
         });
     }
@@ -414,7 +418,7 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
 
     let expected_bytes = match target_bytes {
         Some(bytes) => bytes,
-        None => (f64::from(video_kbps + audio_kbps) * 1000.0 / 8.0 * duration) as u64,
+        None => bytes_of(video_kbps + audio_kbps, duration),
     };
     Ok(Plan {
         start,
@@ -479,15 +483,14 @@ const TRIM_HEADROOM: f64 = 1.5;
 /// the file grows and the picture doesn't gain, so a clip that already fits
 /// isn't blown up to fill the limit. An older codec than the source's needs
 /// more for the same picture; a newer one gets no less. `None` when the
-/// source's bitrate is unknown, or its codec isn't one measured. Like
-/// `first_aim` it is the engine's, not the plan's.
+/// source's bitrate is unknown, or its codec isn't one measured.
 ///
 /// Never under the bitrate that looks sharp at the plan's picture. A nearly
 /// still source (slides, a screen recording) averages next to nothing with
 /// its bits in a few keyframes, and results have a keyframe every 2 seconds:
 /// a multiple of that average blurred them. So a capped result keeps a sharp
 /// verdict too.
-pub fn source_cap(encoder: Encoder, info: &MediaInfo, plan: &Plan) -> Option<u32> {
+fn source_cap(encoder: Encoder, info: &MediaInfo, plan: &Plan) -> Option<u32> {
     let kbps = info.video_kbps.filter(|k| *k > 0.0)?;
     let source = match info.video_codec.as_deref()? {
         "h264" => Codec::H264,
@@ -500,6 +503,35 @@ pub fn source_cap(encoder: Encoder, info: &MediaInfo, plan: &Plan) -> Option<u32
     let fps = plan.fps_cap.or(info.fps).unwrap_or(30.0);
     let sharp = DENSITY_SHARP / density(encoder.codec, 1.0, plan.width, plan.height, fps);
     Some((kbps * change * source_headroom(encoder.name) * trim).max(sharp).ceil() as u32)
+}
+
+impl Plan {
+    /// This plan as `encoder` will carry it out: for a size target, a video
+    /// bitrate no higher than the source justifies (`source_cap`). The one
+    /// place that rule is applied: the window shows this plan and the engine
+    /// starts from it. Picture, sound, verdict and notes stay. Start from the
+    /// plan `plan` made, not from another encoder's: a cap is never raised.
+    pub fn for_encoder(&self, encoder: Encoder, info: &MediaInfo) -> Plan {
+        let mut plan = self.clone();
+        let Some(target) = self.target_bytes else { return plan };
+        if let Some(cap) = source_cap(encoder, info, self).filter(|cap| *cap < self.video_kbps) {
+            plan.video_kbps = cap;
+            plan.expected_bytes = bytes_of(cap + self.audio_kbps, self.duration).min(target);
+        }
+        plan
+    }
+}
+
+/// The video bitrate the engine starts an encoder at, from the plan before
+/// `for_encoder`. With a size target that is `first_aim` (two passes, never
+/// measured against it, keep the plan), and never over the encoder's cap,
+/// which is under the limit already and needs no margin of its own.
+pub fn first_try(plan: &Plan, encoder: Encoder, info: &MediaInfo, two_passes: bool) -> u32 {
+    if plan.target_bytes.is_none() {
+        return plan.video_kbps;
+    }
+    let aimed = if two_passes { plan.video_kbps } else { first_aim(encoder.name, plan.video_kbps) };
+    aimed.min(plan.for_encoder(encoder, info).video_kbps)
 }
 
 /// The smallest picture a hardware encoder steps down to when it can't get
@@ -886,6 +918,82 @@ mod tests {
         // Nothing to go by: no cap.
         assert_eq!(cap("h264_nvenc", "h264", None, false), None);
         assert_eq!(cap("h264_nvenc", "prores", Some(4000.0), false), None);
+    }
+
+    /// The number the window shows (`for_encoder`) is the one the engine starts
+    /// from, but for the margin under it that some encoders get.
+    #[test]
+    fn the_bitrate_shown_is_the_bitrate_used() {
+        let info = |kbps: f64| MediaInfo {
+            video_codec: Some("h264".into()),
+            video_kbps: Some(kbps),
+            ..source(1920, 1080, 20.0)
+        };
+        let trim = Some(Trim { start: 2.0, end: 12.0 });
+        let sized = EncodeOptions { target_mb: 20.0, ..Default::default() };
+        let typed = EncodeOptions { video_kbps: Some(9000.0), ..Default::default() };
+        // 20 MB is about 8000 kbps for 20 s and 16,000 for 10 s.
+        for (what, info, trim, options, nvenc, cpu) in [
+            ("capped", info(3000.0), None, &sized, Some(4500), Some(7500)),
+            ("capped on NVENC only", info(4000.0), None, &sized, Some(6000), None),
+            ("uncapped", info(20_000.0), None, &sized, None, None),
+            ("trimmed", info(3000.0), trim, &sized, Some(6750), Some(11_250)),
+            ("typed", info(3000.0), None, &typed, None, None),
+        ] {
+            let planned = plan(&info, trim, options).unwrap();
+            for (name, cap) in [("h264_nvenc", nvenc), ("libx264", cpu)] {
+                let encoder = crate::encoders::find(name).unwrap();
+                let shown = planned.for_encoder(encoder, &info);
+                assert_eq!(shown.video_kbps, cap.unwrap_or(planned.video_kbps), "{what}, {name}");
+                // Two passes get no margin, so they start at the number shown.
+                assert_eq!(first_try(&planned, encoder, &info, true), shown.video_kbps, "{what}, {name}");
+                let margin = if cap.is_some() || planned.target_bytes.is_none() { 0.0 } else { first_aim_margin(name) };
+                let start = (f64::from(shown.video_kbps) * (1.0 - margin)).round() as u32;
+                assert_eq!(first_try(&planned, encoder, &info, false), start, "{what}, {name}");
+                // Asked again, the plan is the same, and only two of its figures ever change.
+                assert_eq!(shown.for_encoder(encoder, &info), shown, "{what}, {name}");
+                let same =
+                    Plan { video_kbps: planned.video_kbps, expected_bytes: planned.expected_bytes, ..shown.clone() };
+                assert_eq!(same, planned, "{what}, {name}");
+                assert_eq!(shown.expected_bytes < planned.expected_bytes, cap.is_some(), "{what}, {name}");
+            }
+        }
+    }
+
+    /// A cap never goes under the sharp rate, so the planned verdict is still
+    /// the capped bitrate's own.
+    #[test]
+    fn a_capped_plan_keeps_its_verdict() {
+        let mut capped = 0;
+        for (width, height, fps) in [(1920, 1080, 30.0), (2560, 1440, 60.0), (3840, 2160, 60.0), (640, 360, 24.0)] {
+            for kbps in [50.0, 1000.0, 6000.0, 30_000.0] {
+                for (codec, name) in [(Codec::H264, "h264_nvenc"), (Codec::Hevc, "libx265"), (Codec::Av1, "av1_nvenc")]
+                {
+                    for side in [None, Some(720), Some(360)] {
+                        let info = MediaInfo {
+                            fps: Some(fps),
+                            video_codec: Some("hevc".into()),
+                            video_kbps: Some(kbps),
+                            ..source(width, height, 20.0)
+                        };
+                        let options = EncodeOptions {
+                            target_mb: 200.0,
+                            codec,
+                            auto_resolution: side.is_none(),
+                            max_short_side: side,
+                            ..Default::default()
+                        };
+                        let planned = plan(&info, None, &options).unwrap();
+                        let shown = planned.for_encoder(crate::encoders::find(name).unwrap(), &info);
+                        capped += u32::from(shown.video_kbps < planned.video_kbps);
+                        let own =
+                            rate(codec, f64::from(shown.video_kbps), shown.width, shown.height, fps, shown.scaled);
+                        assert_eq!(own, shown.quality, "{width}x{height} {kbps} kbps on {name}: {shown:?}");
+                    }
+                }
+            }
+        }
+        assert!(capped > 50, "only {capped} capped cases");
     }
 
     #[test]
