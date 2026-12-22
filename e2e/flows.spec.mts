@@ -130,6 +130,23 @@ describe("first run", () => {
 });
 
 describe("a clip from bench to Discord", () => {
+  test("a result cut short by its source says so until it is cut", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&short");
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    const said = page.locator(".status").getByText(/^The result ends 43\.\d s early\./);
+    await said.waitFor({ timeout: 40_000 });
+    await shot(page, "ends-early");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("dialog").getByText(/, ends early$/).first().waitFor();
+    await page.keyboard.press("Escape");
+    // Once cut, its length is the one that was asked for.
+    await page.getByRole("slider", { name: /start/i }).first().press("PageUp");
+    await page.getByRole("button", { name: "Cut", exact: true }).click();
+    await said.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("sound that can't be read is said before and after", { timeout: 60_000 }, async () => {
     const { page, errors } = await open("?clips&sound");
     await page.getByLabel("Start time").waitFor();

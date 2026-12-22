@@ -628,6 +628,16 @@ The AppImage is large because it carries its own WebKitGTK and GTK; the
 deb and rpm use the system's. With general FFmpeg builds the Windows
 installer had been about 97 MB.
 
+## Stated lengths
+
+How far the picture ends before the length a file states, on 80 of the
+owner's recordings (21 December 2026, FFprobe 9.0, stream against
+container duration): never more than 0.043 s. A result counts as cut short
+from 0.5 s missing, or 1% of a longer clip, 5 s at most
+(`engine::clearly_short`). FFmpeg's own `out_time` can't be the only
+measure: on a clip of 1 frame a second it ended at 17 s (`h264_nvenc`) and
+18 s (libx264) of 20 s written in full.
+
 ## Sub20 Lite
 
 Built in November 2026: the shared planner as WebAssembly (about 170 kB),

@@ -42,8 +42,16 @@ const RECHECK: Duration = Duration::from_secs(10);
 /// What became of one watched clip.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    Ready { name: String, bytes: u64, output: PathBuf },
-    Failed { name: String },
+    /// `short`: the source gave out early, so the clip ends early.
+    Ready {
+        name: String,
+        bytes: u64,
+        output: PathBuf,
+        short: bool,
+    },
+    Failed {
+        name: String,
+    },
 }
 
 #[derive(Default)]
@@ -72,6 +80,7 @@ impl Notices {
                 name: file_name(&result.output),
                 bytes: result.size_bytes,
                 output: result.output.clone(),
+                short: result.short_of.is_some(),
             }),
             JobEvent::Failed { id, .. } => {
                 self.forget(&id.to_string()).map(|source| Outcome::Failed { name: file_name(&source) })
@@ -240,7 +249,7 @@ pub fn summary(outcomes: &[Outcome]) -> Option<(String, String)> {
     let ready: Vec<_> = outcomes
         .iter()
         .filter_map(|o| match o {
-            Outcome::Ready { name, bytes, .. } => Some((name.as_str(), *bytes)),
+            Outcome::Ready { name, bytes, short, .. } => Some((name.as_str(), *bytes, *short)),
             Outcome::Failed { .. } => None,
         })
         .collect();
@@ -254,7 +263,11 @@ pub fn summary(outcomes: &[Outcome]) -> Option<(String, String)> {
     let clips = |n: usize| if n == 1 { "1 clip".to_string() } else { format!("{n} clips") };
     Some(match (ready.as_slice(), failed.as_slice()) {
         ([], []) => return None,
-        ([(name, bytes)], []) => {
+        ([(name, bytes, true)], []) => (
+            format!("{name} is ready, but ends early"),
+            format!("{}. The video may be damaged. Open Sub20 to see it.", size(*bytes)),
+        ),
+        ([(name, bytes, false)], []) => {
             (format!("{name} is ready"), format!("{}, ready to send. Open Sub20 to copy it.", size(*bytes)))
         }
         (ready, []) => (
@@ -360,7 +373,12 @@ mod tests {
     use super::*;
 
     fn ready(name: &str, mb: f64) -> Outcome {
-        Outcome::Ready { name: name.into(), bytes: (mb * 1024.0 * 1024.0) as u64, output: PathBuf::from(name) }
+        Outcome::Ready {
+            name: name.into(),
+            bytes: (mb * 1024.0 * 1024.0) as u64,
+            output: PathBuf::from(name),
+            short: false,
+        }
     }
 
     fn failed(name: &str) -> Outcome {
@@ -376,6 +394,20 @@ mod tests {
         assert_eq!(
             said(&[ready("clip.mp4", 18.4)]),
             ("clip.mp4 is ready".into(), "18.4 MB, ready to send. Open Sub20 to copy it.".into())
+        );
+    }
+
+    #[test]
+    fn a_clip_that_ends_early_says_so() {
+        let mut clip = ready("clip.mp4", 8.0);
+        let Outcome::Ready { short, .. } = &mut clip else { unreachable!() };
+        *short = true;
+        assert_eq!(
+            said(&[clip]),
+            (
+                "clip.mp4 is ready, but ends early".into(),
+                "8.00 MB. The video may be damaged. Open Sub20 to see it.".into()
+            )
         );
     }
 

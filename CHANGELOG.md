@@ -6,6 +6,15 @@ What changed in each release. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A video whose file ends early, such as a copy or a download that stopped,
+  is no longer replaced or put in the Recycle Bin after compressing. The
+  part that can be read is saved, and Sub20 says how much is missing. If
+  none can, the job fails instead of saving an empty video.
+- When the disk is full, or the video or the results folder is gone, Sub20
+  says so at once instead of trying again on the processor first.
+
 ## [0.9.7] - 2026-12-21
 
 ### Fixed

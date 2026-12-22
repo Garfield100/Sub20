@@ -84,6 +84,8 @@ export interface JobResult {
   sizeBytes: number;
   originalBytes: number;
   duration: number;
+  /** The length it was to have, when the source gave out clearly before it. The original is kept then. */
+  shortOf: number | null;
   width: number;
   height: number;
   videoKbps: number;

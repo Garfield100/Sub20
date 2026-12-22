@@ -96,7 +96,7 @@ Two findings from reading the code, **neither reproduced: write the failing test
 - **The next start** lists the scratch folders at once and clears them on a thread, because the orphaned FFmpeg or a slow drive can hold it up. In a real kill it waited 2.1 s for FFmpeg, removed the one stray and left a look-alike alone. What can't be removed keeps its note.
 - **Not done:** the orphaned FFmpeg itself still runs on after a kill, and a lock longer than five seconds still costs the result. A stray from a version before this one has no note, so it stays.
 
-### P6-T5: Failures that aren't the graphics card's, and results cut short
+### P6-T5: Failures that aren't the graphics card's, and results cut short [done 2026-12-21]
 **Depends on:** P6-T4. **Model:** Opus.
 
 From reading the code, **not reproduced: failing test first.**
@@ -104,6 +104,14 @@ From reading the code, **not reproduced: failing test first.**
 - **Short results:** if FFmpeg stops early on a damaged source and still reports success, the job reports the planned length. Compare what was encoded with the plan. When it is clearly short, keep the original (Replace, and the watch's "Delete them"), and say so. Allow for sources whose stated length is a little wrong.
 
 **Acceptance.** Automated: an e2e test for each, with a truncated source for the second. Manual: none.
+
+**Built:** 2026-12-21. Both halves were made to fail first.
+- **Pointless encodes, reproduced:** with the results folder removed as the encode began, FFmpeg ran three times (GPU, GPU without hardware decoding, CPU) before the job said so. `advice::not_the_encoders` now ends it after one. A refusal has to be the file's or the folder's, because VAAPI's device can say "Permission denied" too, and that one still falls back.
+- **Short results, reproduced:** an MP4 or MKV cut at 40% of its bytes, or filled with zeros from 60%, came out at 8 s or 12 s of 20 with exit code 0, reported as 20 s; with Replace on, the original would have gone to the bin. A trim past the damage saved an empty 261-byte file as a success; it fails now.
+- **What counts as short:** `record.md`, "Stated lengths". The result is still saved, since it is what can be had, but never takes the original's place or name.
+- **Where it is said:** the stage, both lists in History, and the notice for a single watched clip. A notice for several clips doesn't single one out; History does. The words are "ends early", because Cut is the name of an action.
+- **Not done:** a picture that stops while the sound goes on isn't noticed (the longest track counts). The other way round, some healthy sources are said to end early, and Replace leaves them: a stated length that is a dropped track's (muted sound, subtitles, or the picture's with "sound only"), a Matroska file whose timestamps start late, and a silent clip that stands still for most of its length. The message says "may be damaged" for that reason, and gives how much is missing. Lite doesn't compare lengths; it never touches the original.
+- **The full-disk e2e test** runs on Linux only (a link to `/dev/full`), so its first run is CI's.
 
 ### P6-T6: Numbers in: a size typed with a comma, and no NaN on screen [done 2026-12-21]
 **Depends on:** P6-T7 (the same session, no shared code). **Model:** Sonnet.

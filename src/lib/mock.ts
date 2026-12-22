@@ -94,6 +94,9 @@ if (new URLSearchParams(location.search).has("sound")) {
   DEMOS[1].info.unreadableAudio = [2];
 }
 
+// ?short: every source gives out at two fifths of its length, as a copy that stopped does.
+const SHORT = new URLSearchParams(location.search).has("short");
+
 const added = new Map<string, Demo>();
 /** Finished files, for cutting them. */
 const made = new Map<string, { sizeBytes: number; duration: number }>();
@@ -271,11 +274,12 @@ function simulate(id: string, job: CompressRequest, origin: "manual" | "watch" =
       window.clearInterval(timer);
       timers.delete(id);
       const stem = demo.name.replace(/\.[^.]+$/, "");
-      const replace = settings.outputMode === "replace";
+      const replace = settings.outputMode === "replace" && !SHORT;
       const name = job.outputName?.trim() || (replace ? stem : `${stem}-${job.options.targetMb}mb`);
       const result: JobResult = {
         output: inFolder(VIDEOS, `${name}.${job.options.container}`),
-        sizeBytes: Math.round(plan.expectedBytes * 0.972), originalBytes: demo.info.sizeBytes, duration: plan.duration,
+        sizeBytes: Math.round(plan.expectedBytes * 0.972), originalBytes: demo.info.sizeBytes,
+        duration: plan.duration * (SHORT ? 0.4 : 1), shortOf: SHORT ? plan.duration : null,
         width: plan.width, height: plan.height, videoKbps: plan.videoKbps, audioKbps: plan.audioKbps, encoder,
         hardware: encoder.endsWith("nvenc"), fellBackFrom: null, attempts: 1, elapsedSeconds: seconds,
         targetMb: job.options.targetMb, replacedOriginal: replace,

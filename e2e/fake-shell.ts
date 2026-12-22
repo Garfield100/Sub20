@@ -80,7 +80,7 @@ async function compress(jobs: { path: string; trim: Trim | null }[]): Promise<st
         { type: "started", id, encoder: "h264_nvenc", hardware: true, videoKbps: 2000, width: 1280, height: 720 },
         { type: "progress", id, phase: "encoding", percent: 50, speed: 3, etaSeconds: 2, outBytes: 5 << 20 },
         { type: "done", id, result: {
-          output: input.replace(/\.\w+$/, "-20mb.mp4"), sizeBytes: 19 << 20, originalBytes: 248 << 20, duration: 41, width: 1280,
+          output: input.replace(/\.\w+$/, "-20mb.mp4"), sizeBytes: 19 << 20, originalBytes: 248 << 20, duration: 41, shortOf: null, width: 1280,
           height: 720, videoKbps: 2000, audioKbps: 128, encoder: "h264_nvenc", hardware: true, fellBackFrom: null, attempts: 1,
           elapsedSeconds: 4, targetMb: 20, replacedOriginal: false,
         } },

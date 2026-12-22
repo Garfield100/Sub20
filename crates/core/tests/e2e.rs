@@ -987,6 +987,39 @@ async fn folder_watch_compresses_new_files_and_moves_originals() {
     assert!(!watcher.status().running);
 }
 
+/// "Delete them" never bins an original whose result holds less than it did.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_watch_keeps_an_original_that_ends_early() {
+    let Some(b) = bench().await else { return };
+    let inbox = b.root.join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    let clip = inbox.join("clip.mp4");
+    make_truncated(&b.tools, &clip, 10, 0.5).await;
+    b.engine
+        .settings()
+        .update(|s| {
+            s.watch.enabled = true;
+            s.watch.folder = Some(inbox.clone());
+            s.watch.originals = Originals::Delete;
+            s.watch.existing = Existing::ProcessExisting;
+            s.watch.stable_seconds = 1;
+            s.watch.poll_seconds = 1;
+            s.watch.compress = true;
+        })
+        .unwrap();
+    let watcher = Watcher::new(b.engine.clone(), &b.root.join("data"), Arc::new(|_| {}));
+    watcher.reload();
+    let deadline = Instant::now() + Duration::from_secs(180);
+    while watcher.status().done + watcher.status().failed == 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(watcher.status().done, 1, "{:?}", watcher.status());
+    assert!(b.engine.history().list()[0].result.short_of.is_some());
+    assert!(clip.exists(), "the original was put in the bin");
+    b.engine.settings().update(|s| s.watch.enabled = false).unwrap();
+    watcher.reload();
+}
+
 /// A watched clip whose job is canceled (Cancel all, a quit, an update) is
 /// not recorded as failed: this session leaves it alone, and the next start
 /// compresses it (code.md 3; before, it was never compressed).
@@ -1330,6 +1363,168 @@ async fn a_source_moved_away_while_waiting_in_line_is_named() {
         error,
         "second.mp4 isn't where it was any more: it was moved, renamed or deleted. Put it back and compress again."
     );
+}
+
+/// A bench whose sink also calls `when_started` as a job's encode is about to
+/// begin: after the source was read, before FFmpeg runs.
+async fn bench_with(when_started: impl Fn(&Path) + Send + Sync + 'static) -> Option<Bench> {
+    let mut b = bench().await?;
+    let (sink, root) = (b.events.clone(), b.root.clone());
+    b.engine = Engine::new(
+        &root.join("data"),
+        &root.join("work"),
+        Vec::new(),
+        Arc::new(move |event: JobEvent| {
+            if matches!(event, JobEvent::Started { .. }) {
+                when_started(&root);
+            }
+            sink.0.lock().unwrap().push(event);
+        }),
+    );
+    Some(b)
+}
+
+/// The job ran FFmpeg once: no second try with CPU decoding, none on the CPU
+/// encoder. Hardware decoding is on in these tests, so a machine without a GPU
+/// has a try to spare too.
+fn tried_once(b: &Bench) {
+    let events = b.events.all();
+    let runs =
+        events.iter().filter(|e| matches!(e, JobEvent::Log { line, .. } if line.contains(" -progress "))).count();
+    let told: Vec<_> = events.iter().filter(|e| !matches!(e, JobEvent::Progress { .. })).collect();
+    assert_eq!(runs, 1, "{told:#?}");
+    assert!(!events.iter().any(|e| matches!(e, JobEvent::Fallback { .. })), "{told:#?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_goes_is_not_tried_again() {
+    let Some(b) = bench_with(|root| std::fs::remove_file(root.join("clip.mp4")).unwrap()).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("clip.mp4 isn't where it was any more"), "{error}");
+    tried_once(&b);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_results_folder_that_goes_is_not_tried_again() {
+    let Some(b) = bench_with(|root| std::fs::remove_dir(root.join("results")).unwrap()).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let job = JobSpec { output_dir: Some(b.root.join("results")), ..spec(&input, options) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("The folder for results"), "{error}");
+    tried_once(&b);
+}
+
+/// The unfinished file is made a link to `/dev/full`, where every write
+/// fails as on a full disk.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_disk_is_not_tried_again() {
+    let fill = |root: &Path| {
+        let scratch = std::fs::read_dir(root.join("work")).unwrap().flatten().next().unwrap().path();
+        let partial = std::fs::read_to_string(scratch.join("partial.txt")).unwrap();
+        std::os::unix::fs::symlink("/dev/full", partial.trim()).unwrap();
+    };
+    let Some(b) = bench_with(fill).await else { return };
+    let input = b.root.join("clip.mp4");
+    make_source(&b.tools, &input, 3, "640x360").await;
+    let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("The disk is full"), "{error}");
+    tried_once(&b);
+    no_leftovers(&b.root);
+}
+
+/// A clip whose file ends at `part` of its bytes, though it still states its
+/// full length: a copy or a download that stopped.
+async fn make_truncated(tools: &Tools, path: &Path, seconds: u32, part: f64) {
+    let whole = path.with_extension("whole.mp4");
+    make_source(tools, &whole, seconds, "640x360").await;
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&whole).args(["-c", "copy", "-movflags", "+faststart"]).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+    std::fs::remove_file(&whole).unwrap();
+    let bytes = std::fs::read(path).unwrap();
+    std::fs::write(path, &bytes[..(bytes.len() as f64 * part) as usize]).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_ends_early_is_never_replaced() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("clip.mp4");
+    make_truncated(&b.tools, &input, 10, 0.5).await;
+    let before = std::fs::read(&input).unwrap();
+
+    let job = JobSpec { replace_original: true, ..spec(&input, EncodeOptions::default()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let result = done.await.unwrap().expect("what can be read is saved");
+    assert!(std::fs::read(&input).is_ok_and(|now| now == before), "the original stays where it was");
+    assert!(!result.replaced_original);
+    assert_eq!(result.output, b.root.join("clip-20mb.mp4"));
+    assert_eq!(result.short_of, Some(10.0));
+    let length = probe::probe(&b.tools, &result.output).await.unwrap().duration;
+    assert!(length < 7.0, "{length}");
+    assert!((result.duration - length).abs() < 0.2, "says {}, is {length}", result.duration);
+
+    // A trim that begins after the last readable frame has nothing to save.
+    let job = JobSpec { trim: Some(Trim { start: 8.0, end: 9.5 }), ..spec(&input, EncodeOptions::default()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let error = done.await.unwrap().unwrap_err();
+    assert!(error.starts_with("clip.mp4 couldn't be read as a video"), "{error}");
+    no_leftovers(&b.root);
+}
+
+/// On a clip of a few frames FFmpeg's own count of the time written can end at
+/// zero: with SVT-AV1 on one frame, with NVENC on three.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_of_a_few_frames_is_saved() {
+    let Some(b) = bench().await else { return };
+    let report = b.engine.hardware(false).await.unwrap();
+    for frames in [1, 3] {
+        let input = b.root.join(format!("blink{frames}.mp4"));
+        let mut cmd = b.tools.ffmpeg();
+        cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-frames:v"]).args([
+            &frames.to_string(),
+            "-c:v",
+            "libx264",
+        ]);
+        let out = ffmpeg::run(cmd.arg(&input), Duration::from_secs(60)).await.unwrap();
+        assert!(out.ok, "{}", out.stderr);
+        for name in ["libx264", "libsvtav1", "h264_nvenc"] {
+            let encoder = encoders::find(name).unwrap();
+            if !report.works(name) {
+                continue;
+            }
+            let options =
+                EncodeOptions { codec: encoder.codec, encoder: Some(name.into()), ..EncodeOptions::default() };
+            let (_, done) = b.engine.submit_and_wait(spec(&input, options));
+            let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}, {frames} frames: {e}"));
+            assert_eq!(result.short_of, None, "{name}, {frames} frames");
+        }
+    }
+}
+
+/// Few frames a second: FFmpeg's own count of the time written runs seconds
+/// behind there, and isn't taken for a short result.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_clip_is_not_taken_for_a_short_one() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("slow.mp4");
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=1:d=12", "-c:v", "libx264"]);
+    let out = ffmpeg::run(cmd.arg(&input), Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+    let (_, done) = b.engine.submit_and_wait(spec(&input, EncodeOptions::default()));
+    let result = done.await.unwrap().unwrap();
+    assert_eq!((result.short_of, result.duration), (None, 12.0));
 }
 
 #[cfg(unix)]

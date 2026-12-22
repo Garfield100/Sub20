@@ -526,7 +526,7 @@ impl Engine {
         let mut attempts = 0u32;
         let mut size_retries = 0u32;
         let mut previous_size: Option<u64> = None;
-        let size = loop {
+        let (size, reached) = loop {
             attempts += 1;
             let passes: &[Pass] = if !spec.options.audio_only && command::uses_two_passes(encoder, &spec.options) {
                 &[Pass::First, Pass::Second]
@@ -534,6 +534,7 @@ impl Engine {
                 &[Pass::Single]
             };
             let mut failure = None;
+            let mut reached = 0.0;
             for (index, pass) in passes.iter().enumerate() {
                 let args = command::build(&EncodeArgs {
                     input: &input,
@@ -555,7 +556,7 @@ impl Engine {
                     to: (index + 1) as f64 / passes.len() as f64 * 100.0,
                 };
                 match self.run_ffmpeg(id, &tools, args, &scratch, &plan, span, spec.origin, &mut cancel).await {
-                    Ok(()) => {}
+                    Ok(out_time) => reached = out_time,
                     Err(Error::Canceled) => return Err(Error::Canceled),
                     Err(e) => {
                         failure = Some(e);
@@ -567,6 +568,12 @@ impl Engine {
             if let Some(error) = failure {
                 attempts -= 1;
                 let _ = std::fs::remove_file(&partial);
+                if crate::advice::not_the_encoders(
+                    &error,
+                    &crate::advice::Situation { input: &input, out_dir: &out_dir },
+                ) {
+                    return Err(error);
+                }
                 if hardware_decode {
                     hardware_decode = false;
                     self.log(id, format!("Hardware decoding failed ({error}). Decoding on the CPU instead."));
@@ -602,9 +609,9 @@ impl Engine {
             if size == 0 {
                 return Err(Error::Encode("FFmpeg finished but wrote no output".into()));
             }
-            let Some(target) = plan.target_bytes else { break size };
+            let Some(target) = plan.target_bytes else { break (size, reached) };
             if size <= target || spec.options.audio_only {
-                break size;
+                break (size, reached);
             }
             let over_percent = (size as f64 / target as f64 - 1.0) * 100.0;
             let _ = std::fs::remove_file(&partial);
@@ -670,6 +677,29 @@ impl Engine {
             }
         };
 
+        // FFmpeg reports success on a source that gives out early (a copy or a download that
+        // stopped). Its count of the time written runs a few frames behind, seconds on a slow
+        // clip, and can end at zero on one of a few frames, so the file itself settles a doubt.
+        // shortcut: the longest track counts, so a picture that stops under sound that goes on isn't noticed, and a healthy source whose stated length is that of a track left out (muted sound, subtitles) counts as short; compare track by track if either turns up.
+        let mut reached = reached;
+        if reached <= 0.0 || clearly_short(reached, plan.duration) {
+            reached = probe::probe(&tools, &partial).await.map_or(reached, |made| made.duration);
+        }
+        if reached <= 0.0 {
+            return Err(Error::Unreadable(input, "nothing in the part to compress could be read".into()));
+        }
+        let short_of = clearly_short(reached, plan.duration).then_some(plan.duration);
+        if short_of.is_some() {
+            self.log(
+                id,
+                format!(
+                    "The result ends early: it has {reached:.1} s of {:.1} s. The original is kept.",
+                    plan.duration
+                ),
+            );
+        }
+        let replace = spec.replace_original && short_of.is_none();
+
         // Publish under the final name.
         sink.emit(JobEvent::Progress {
             id: id.to_string(),
@@ -680,10 +710,10 @@ impl Engine {
             out_bytes: size,
         });
         // A typed name wins; replacing keeps the original's name; else name-20mb.
-        let default_stem = if spec.replace_original { stem.clone() } else { output_stem(&stem, &plan, &spec.options) };
+        let default_stem = if replace { stem.clone() } else { output_stem(&stem, &plan, &spec.options) };
         let final_stem =
             spec.output_name.as_deref().and_then(|typed| output::clean_name(typed, extension)).unwrap_or(default_stem);
-        let original = spec.replace_original.then_some(input.as_path());
+        let original = replace.then_some(input.as_path());
         let placed = output::place(&partial, &out_dir, &final_stem, extension, original, |file| {
             trash::delete(file).map_err(std::io::Error::other)
         })?;
@@ -696,7 +726,8 @@ impl Engine {
             output,
             size_bytes: size,
             original_bytes: info.size_bytes,
-            duration: plan.duration,
+            duration: if short_of.is_some() { reached } else { plan.duration },
+            short_of,
             width: plan.width,
             height: plan.height,
             video_kbps,
@@ -715,6 +746,7 @@ impl Engine {
         })
     }
 
+    /// Runs FFmpeg to its end and returns the seconds of output it says it wrote.
     #[allow(clippy::too_many_arguments)]
     async fn run_ffmpeg(
         &self,
@@ -726,7 +758,7 @@ impl Engine {
         span: Span,
         origin: Origin,
         cancel: &mut watch::Receiver<bool>,
-    ) -> Result<()> {
+    ) -> Result<f64> {
         let mut cmd = tools.ffmpeg();
         // The watch's clips give way to whatever the user is doing.
         if origin == Origin::Watch {
@@ -743,6 +775,7 @@ impl Engine {
 
         let mut reader = Reader::default();
         let mut eta = Eta::default();
+        let mut reached = 0.0;
         let mut recent: VecDeque<String> = VecDeque::new();
         // Both the log and the message of a failure come from these lines.
         let mut without_tags = crate::ffmpeg::WithoutTags::default();
@@ -751,6 +784,7 @@ impl Engine {
                 line = rx.recv() => match line {
                     Some((false, line)) => {
                         let Some(tick) = reader.line(&line) else { continue };
+                        reached = tick.out_time;
                         let fraction = (tick.out_time / plan.duration).clamp(0.0, 1.0);
                         let remaining = (plan.duration - tick.out_time).max(0.0);
                         self.inner.sink.emit(JobEvent::Progress {
@@ -787,7 +821,7 @@ impl Engine {
             }
         };
         if status.success() {
-            Ok(())
+            Ok(reached)
         } else {
             let lines: Vec<String> = recent.into_iter().collect();
             Err(Error::Encode(explain(&lines)))
@@ -908,6 +942,13 @@ fn choose_encoder(
     })
 }
 
+/// Whether an encode of `seconds` is clearly shorter than planned. Stated
+/// lengths are a little off (under 0.05 s in the recordings in `record.md`,
+/// "Stated lengths"); a long one is allowed more, never over five seconds.
+fn clearly_short(seconds: f64, planned: f64) -> bool {
+    planned - seconds > (planned * 0.01).clamp(0.5, 5.0)
+}
+
 /// An encode that came out over the size limit.
 struct Attempt {
     hardware: bool,
@@ -1017,6 +1058,17 @@ mod tests {
         std::fs::write(&first, b"x").unwrap();
         let second = output::free_name(dir.path(), "clip-10mb", "mp4");
         assert_eq!(second.file_name().unwrap(), "clip-10mb-2.mp4");
+    }
+
+    #[test]
+    fn a_length_a_little_off_is_not_a_short_result() {
+        assert!(!clearly_short(19.6, 20.0));
+        assert!(clearly_short(19.0, 20.0));
+        // An hour stated two seconds long is off by a little, a minute isn't.
+        assert!(!clearly_short(3598.0, 3600.0));
+        assert!(clearly_short(3540.0, 3600.0));
+        assert!(clearly_short(0.0, 0.8));
+        assert!(!clearly_short(21.0, 20.0), "longer is not short");
     }
 
     #[test]
