@@ -470,6 +470,20 @@ describe("a screen reader's path", () => {
     await page.close();
   });
 
+  test("a result larger than its source doesn't say it is down from it", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    await page.locator('button[aria-haspopup="dialog"]').click();
+    // The mock fills the size, so the 612 MB clip comes out larger at 1 GB.
+    await page.getByRole("dialog", { name: "Size limit" }).getByRole("button", { name: "1 GB, Nitro" }).click();
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    await page.getByRole("button", { name: /^Copy/ }).waitFor({ timeout: 40_000 });
+    assert.match(await page.locator(".result .size").innerText(), /^\s*995 MB\s*$/);
+    assert.equal(await page.locator(".stage [aria-live]").innerText(), "Done: 995 MB.");
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("every one-of-a-few choice moves with the arrow keys", async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();

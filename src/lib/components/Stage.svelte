@@ -212,6 +212,12 @@
   } as const;
   const hand = $derived(handOff[app.handOff]);
 
+  /** Said only when the result shows as smaller: a clip that already fitted may come out larger. */
+  function downFrom({ sizeBytes, originalBytes }: { sizeBytes: number; originalBytes: number }): string {
+    const from = megabytes(originalBytes);
+    return sizeBytes < originalBytes && megabytes(sizeBytes) !== from ? `, down from ${from}` : "";
+  }
+
   // What a screen reader hears from the status line: its changes of state, never its figures,
   // which move twice a second (the dock's progress bar carries the number). `settles` marks what
   // a trim changes (the plan, a refusal, what a cut keeps): it is said once the handles rest.
@@ -234,7 +240,7 @@
       return settled(`A cut keeps ${span(kept)} of ${span(clip.result.duration)}, about ${megabytes(bytes)}, same quality.`);
     }
     if (clip.status === "done" && clip.result) {
-      return now(`Done: ${megabytes(clip.result.sizeBytes)}, down from ${megabytes(clip.result.originalBytes)}.`);
+      return now(`Done: ${megabytes(clip.result.sizeBytes)}${downFrom(clip.result)}.`);
     }
     if (clip.status === "failed") return now(clip.error ?? "It failed.");
     if (clip.planError) return settled(clip.planError);
@@ -488,7 +494,7 @@
             <span class="thumb">{#if thumb}<img src={thumb} alt="" draggable="false" />{/if}</span>
             <span class="words">
               <span class="name">{baseName(result.output)}</span>
-              <span class="size"><Icon name="check" size={14} /><span><strong>{megabytes(result.sizeBytes)}</strong>, down from {megabytes(result.originalBytes)}</span></span>
+              <span class="size"><Icon name="check" size={14} /><span><strong>{megabytes(result.sizeBytes)}</strong>{downFrom(result)}</span></span>
             </span>
             {#if backend.can.dragOut}
               <span class="grip" aria-hidden="true"><Icon name="grip" size={16} /></span>
