@@ -29,7 +29,7 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on U
 | 2 | The critique's fixes (the owner's picks, at most 8) | done |
 | 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
 | 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
-| 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | in progress |
+| 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | built (all nine tasks; T8 waits for the owner to tag and publish 0.9.7) |
 | 5 | Lite past its gate (plan 4) | not started |
 | 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
