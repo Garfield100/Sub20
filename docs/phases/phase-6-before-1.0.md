@@ -81,7 +81,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 - **The window promises no size** before compressing, but its plan row names the planned bitrate, which is too high where the cap binds ("18.8 Mbps" for a clip encoded at 6.8). Fixing that changes what the plan says, so it is left for the owner.
 - **Not in Lite,** which still fills the limit.
 
-### P6-T4: A crash or a locked file never costs a result or leaves a stray
+### P6-T4: A crash or a locked file never costs a result or leaves a stray [done 2026-12-21]
 **Depends on:** P6-T3. **Model:** Opus.
 
 Two findings from reading the code, **neither reproduced: write the failing test first, and drop the half that can't be made to fail.**
@@ -89,6 +89,12 @@ Two findings from reading the code, **neither reproduced: write the failing test
 - **Locks:** `output::place` renames a finished encode once. If an antivirus or indexer holds the file for a moment, the job fails and `Cleanup` deletes the encode. Give the rename the patience deleting already has (`patiently`), and check `write_atomic` in `settings.rs`, which has the same single try for settings, history, the bench and the watch's memory.
 
 **Acceptance.** Automated: a test that holds the file open for about a second while the result is placed (Windows), and one that starts with a recorded stray and a look-alike it must not touch. Manual: none.
+
+**Built:** 2026-12-21. Both halves were made to fail first.
+- **Locks, reproduced:** with the file held open for a second, saving a result failed with error 32 and `write_atomic` with "Access is denied"; a replaced original's result kept the name `clip-2.mp4`. All three renames now go through `patiently`, moved to `settings.rs` so the planner build has it. It retries anything but "not there" and "name taken", for about five seconds. `place` lets go of the naming lock between tries, so other jobs can save meanwhile.
+- **Strays, reproduced:** killing the `compress` example mid-encode left its partial, and FFmpeg went on writing it to the end of the clip. The path is noted in the job's own scratch folder rather than in a shared list, so there is nothing to lock or migrate, and it goes with the folder. Cuts have a scratch folder now too.
+- **The next start** lists the scratch folders at once and clears them on a thread, because the orphaned FFmpeg or a slow drive can hold it up. In a real kill it waited 2.1 s for FFmpeg, removed the one stray and left a look-alike alone. What can't be removed keeps its note.
+- **Not done:** the orphaned FFmpeg itself still runs on after a kill, and a lock longer than five seconds still costs the result. A stray from a version before this one has no note, so it stays.
 
 ### P6-T5: Failures that aren't the graphics card's, and results cut short
 **Depends on:** P6-T4. **Model:** Opus.

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::error::{Error, IoContext, Result};
+use crate::settings::patiently;
 
 /// Turns what someone typed into a file name stem that works on every
 /// system, or `None` when nothing usable is left. An extension matching
@@ -80,12 +81,14 @@ pub fn place(
     original: Option<&Path>,
     to_bin: impl Fn(&Path) -> io::Result<()>,
 ) -> Result<Placed> {
-    let saved = {
+    let wanted = dir.join(format!("{stem}.{extension}"));
+    // The name is chosen again on each try, so other jobs can save while this one waits.
+    let saved = patiently(|| {
         let _naming = naming();
         let saved = free_name(dir, stem, extension);
-        std::fs::rename(partial, &saved).ctx(format!("could not save {}", saved.display()))?;
-        saved
-    };
+        std::fs::rename(partial, &saved).map(|()| saved)
+    })
+    .ctx(format!("could not save {}", wanted.display()))?;
     let Some(original) = original else {
         return Ok(Placed { path: saved, replaced: false, note: None });
     };
@@ -96,12 +99,85 @@ pub fn place(
             note: Some(format!("The original could not be moved to the Recycle Bin ({error}), so both were kept.")),
         });
     }
-    let wanted = dir.join(format!("{stem}.{extension}"));
-    let _naming = naming();
-    if saved != wanted && !wanted.exists() && std::fs::rename(&saved, &wanted).is_ok() {
-        return Ok(Placed { path: wanted, replaced: true, note: None });
+    let renamed = saved != wanted
+        && patiently(|| {
+            let _naming = naming();
+            if wanted.exists() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            std::fs::rename(&saved, &wanted)
+        })
+        .is_ok();
+    Ok(Placed { path: if renamed { wanted } else { saved }, replaced: true, note: None })
+}
+
+/// Where a job writes until its result is finished: `.stem.1a2b3c4d.part.ext`
+/// in the results folder, hidden on Linux and skipped by the folder watch.
+/// `id` is the job's, a UUID.
+pub(crate) fn partial_path(dir: &Path, stem: &str, id: &str, extension: &str) -> PathBuf {
+    dir.join(format!(".{stem}.{}.part.{extension}", &id[..8]))
+}
+
+/// Whether a path has the form `partial_path` gives.
+fn is_partial(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let id = name.rsplit_once(".part.").and_then(|(before, _)| before.rsplit_once('.'));
+    path.is_absolute()
+        && id.is_some_and(|(stem, id)| {
+            stem.starts_with('.') && id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+}
+
+/// The file in a job's scratch folder that names its partial file.
+const RECORD: &str = "partial.txt";
+
+/// Notes a job's partial file in its scratch folder, on the disk before
+/// FFmpeg starts, so a crash or a power cut leaves the next start its path.
+// shortcut: a path that isn't Unicode is not noted, so its stray would stay; store the raw bytes if a user hits it.
+pub(crate) fn record_partial(scratch: &Path, partial: &Path) -> io::Result<()> {
+    let Some(text) = partial.to_str() else { return Ok(()) };
+    let mut file = std::fs::File::create(scratch.join(RECORD))?;
+    io::Write::write_all(&mut file, text.as_bytes())?;
+    file.sync_all()
+}
+
+/// Removes a job's partial file, then its scratch folder. A partial that
+/// can't go yet (locked, or on a drive that isn't there) keeps the folder,
+/// and with it the note, for the next start.
+// shortcut: a results folder deleted for good looks like an absent drive, so its scratch folder stays in the cache; drop notes past some age if they ever pile up.
+pub(crate) fn discard(partial: &Path, scratch: &Path) {
+    let gone = match patiently(|| std::fs::remove_file(partial)) {
+        Ok(()) => true,
+        Err(e) => e.kind() == io::ErrorKind::NotFound && partial.parent().is_some_and(Path::is_dir),
+    };
+    if gone {
+        let _ = patiently(|| std::fs::remove_dir_all(scratch));
     }
-    Ok(Placed { path: saved, replaced: true, note: None })
+}
+
+/// Clears what jobs left when Sub20 crashed or lost power: the scratch
+/// folders in `work_dir` and the partial files they name, and no other file
+/// beside the user's videos. Call it once, before any job starts: the folders
+/// are listed before it returns, and removed on a thread, since a file may
+/// still be in use (FFmpeg outlives a killed Sub20) or on a slow drive.
+// shortcut: takes for granted that no other Sub20 is running, which the shell's single-instance plugin sees to; on Linux without a session D-Bus it can't, and a second start would remove the first one's partial; note the owner's process id if that is ever seen.
+pub fn clear_strays(work_dir: &Path) -> std::thread::JoinHandle<()> {
+    // Named by a job's id, so nothing else goes even if `work_dir` is a link to somewhere shared.
+    let is_job = |path: &PathBuf| {
+        path.file_name().and_then(|n| n.to_str()).is_some_and(|name| uuid::Uuid::try_parse(name).is_ok())
+    };
+    let left: Vec<PathBuf> =
+        std::fs::read_dir(work_dir).into_iter().flatten().flatten().map(|e| e.path()).filter(is_job).collect();
+    std::thread::spawn(move || {
+        for scratch in left {
+            match std::fs::read_to_string(scratch.join(RECORD)).map(PathBuf::from) {
+                Ok(partial) if is_partial(&partial) => discard(&partial, &scratch),
+                _ => {
+                    let _ = std::fs::remove_dir_all(&scratch);
+                }
+            }
+        }
+    })
 }
 
 /// Renames a finished file within its folder, keeping its extension.
@@ -194,6 +270,89 @@ mod tests {
         assert_eq!(placed.path, dir.path().join("for discord.mp4"));
         assert!(placed.replaced);
         assert!(!original.exists());
+    }
+
+    /// An antivirus or the indexer opens a new file for a moment, and Windows
+    /// refuses to rename it meanwhile.
+    #[cfg(windows)]
+    #[test]
+    fn a_result_held_open_for_a_moment_is_still_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let partial = dir.path().join(".clip.1a2b3c4d.part.mp4");
+        std::fs::write(&partial, b"small").unwrap();
+        let held = crate::settings::held_open(&partial);
+
+        let placed = place(&partial, dir.path(), "clip-20mb", "mp4", None, |_| Ok(())).unwrap();
+        held.join().unwrap();
+        assert_eq!(placed.path, dir.path().join("clip-20mb.mp4"));
+        assert_eq!(std::fs::read(&placed.path).unwrap(), b"small");
+    }
+
+    /// Replacing renames twice; the scan of the new file may meet the second.
+    #[cfg(windows)]
+    #[test]
+    fn a_replacement_held_open_still_takes_the_originals_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("clip.mp4");
+        let partial = dir.path().join(".clip.1a2b3c4d.part.mp4");
+        std::fs::write(&original, b"original").unwrap();
+        std::fs::write(&partial, b"small").unwrap();
+        let held = Mutex::new(None);
+        let to_bin = |file: &Path| {
+            *held.lock().unwrap() = Some(crate::settings::held_open(&dir.path().join("clip-2.mp4")));
+            std::fs::remove_file(file)
+        };
+
+        let placed = place(&partial, dir.path(), "clip", "mp4", Some(&original), to_bin).unwrap();
+        held.into_inner().unwrap().unwrap().join().unwrap();
+        assert_eq!(placed, Placed { path: original, replaced: true, note: None });
+    }
+
+    #[test]
+    fn a_start_removes_the_strays_on_record_and_nothing_else() {
+        let videos = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let file = |name: &str| {
+            let path = videos.path().join(name);
+            std::fs::write(&path, b"x").unwrap();
+            path
+        };
+        let scratch = || {
+            let scratch = work.path().join(uuid::Uuid::new_v4().simple().to_string());
+            std::fs::create_dir(&scratch).unwrap();
+            scratch
+        };
+        let record = |partial: &Path| {
+            let scratch = scratch();
+            record_partial(&scratch, partial).unwrap();
+            scratch
+        };
+        let stray = partial_path(videos.path(), "my.clip", "1a2b3c4d-0000", "mp4");
+        std::fs::write(&stray, b"half").unwrap();
+        record(&stray);
+        // Named like one, but nobody's record.
+        let look_alike = file(".my.clip.5e6f7a8b.part.mp4");
+        // On record, but not a name Sub20 gives an unfinished file.
+        let others = [file("holiday.mp4"), file("clip.1a2b3c4d.part.mp4"), file(".clip.someone.part.mp4")];
+        for other in &others {
+            record(other);
+        }
+        // On a drive that isn't plugged in: kept for a later start.
+        let away = record(&partial_path(&videos.path().join("gone"), "clip", "1a2b3c4d", "mp4"));
+        // From before partials were noted, and cut off while noting.
+        scratch();
+        std::fs::write(scratch().join(RECORD), b"").unwrap();
+        // Not a job's folder.
+        let other_folder = work.path().join("photos");
+        std::fs::create_dir(&other_folder).unwrap();
+
+        clear_strays(work.path()).join().unwrap();
+        assert!(!stray.exists());
+        assert!(look_alike.exists() && others.iter().all(|other| other.exists()));
+        let left: Vec<PathBuf> = std::fs::read_dir(work.path()).unwrap().flatten().map(|e| e.path()).collect();
+        assert!(left.len() == 2 && left.contains(&away) && left.contains(&other_folder), "{left:?}");
+        // Nothing to clear, as on a first start.
+        clear_strays(&work.path().join("missing")).join().unwrap();
     }
 
     #[test]

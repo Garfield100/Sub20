@@ -33,6 +33,13 @@ What changed in each release. The format follows
   AV1 to H.264, or when it was already heavily compressed. The desktop app
   only, not Sub20 Lite.
 - A result that isn't smaller than its source no longer says "down from".
+- A finished video is no longer lost when an antivirus or another program
+  holds the file for a moment as it is saved: Sub20 tries again for about
+  five seconds. Settings, history and the list of clips are saved the same
+  way.
+- When Sub20 is killed or the power goes while it compresses, the
+  unfinished file it left beside your videos is removed at the next start,
+  or a later one if the file is still in use.
 - A video with a sound track Sub20 can't read, such as the spatial one
   newer iPhones are reported to add, is compressed with the tracks it can
   read instead of failing. If there are none, it is saved without sound and

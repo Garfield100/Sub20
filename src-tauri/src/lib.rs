@@ -1341,8 +1341,8 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&thumbs_dir)?;
             thumbs::prune_cache(&thumbs_dir, Duration::from_secs(14 * 86_400));
-            // Scratch left over from a crash.
-            let _ = std::fs::remove_dir_all(cache_dir.join("work"));
+            // Scratch and unfinished files left over from a crash.
+            sub20_core::output::clear_strays(&cache_dir.join("work"));
             app.asset_protocol_scope().allow_directory(&thumbs_dir, true)?;
 
             // An FFmpeg shipped inside the app wins over one on PATH, and so

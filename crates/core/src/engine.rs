@@ -217,8 +217,9 @@ impl Engine {
         let dir = path.parent().ok_or_else(|| Error::Invalid(format!("{} has no folder", path.display())))?;
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let extension = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let partial = dir.join(format!(".{stem}.{}.part.{extension}", uuid::Uuid::new_v4().simple()));
-        let _cleanup = Cleanup { partial: partial.clone(), scratch: None };
+        let id = uuid::Uuid::new_v4().to_string();
+        let partial = output::partial_path(dir, &stem, &id, &extension);
+        let _cleanup = Cleanup::begin(&partial, self.inner.work_dir.join(&id))?;
         cut::copy(&tools, path, start, end, &partial).await?;
 
         let size_bytes = std::fs::metadata(&partial).ctx("could not read the cut file")?.len();
@@ -461,10 +462,9 @@ impl Engine {
         };
         std::fs::create_dir_all(&out_dir).ctx(format!("could not create {}", out_dir.display()))?;
         let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
-        let partial = out_dir.join(format!(".{stem}.{}.part.{extension}", &id[..8]));
+        let partial = output::partial_path(&out_dir, &stem, id, extension);
         let scratch = self.inner.work_dir.join(id);
-        std::fs::create_dir_all(&scratch).ctx("could not create a scratch folder")?;
-        let _cleanup = Cleanup { partial: partial.clone(), scratch: Some(scratch.clone()) };
+        let _cleanup = Cleanup::begin(&partial, scratch.clone())?;
 
         sink.emit(JobEvent::Started {
             id: id.to_string(),
@@ -803,15 +803,24 @@ struct Span {
 /// Removes the partial output and scratch folder however the job ends.
 struct Cleanup {
     partial: PathBuf,
-    scratch: Option<PathBuf>,
+    scratch: PathBuf,
+}
+
+impl Cleanup {
+    /// Makes the scratch folder and notes the partial's path in it, for the
+    /// next start if this one never gets to clean up.
+    fn begin(partial: &Path, scratch: PathBuf) -> Result<Cleanup> {
+        std::fs::create_dir_all(&scratch).ctx("could not create a scratch folder")?;
+        if let Err(e) = output::record_partial(&scratch, partial) {
+            log::warn!("could not note the unfinished file: {e}");
+        }
+        Ok(Cleanup { partial: partial.to_path_buf(), scratch })
+    }
 }
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        patiently(|| std::fs::remove_file(&self.partial));
-        if let Some(scratch) = &self.scratch {
-            patiently(|| std::fs::remove_dir_all(scratch));
-        }
+        output::discard(&self.partial, &self.scratch);
     }
 }
 
@@ -821,31 +830,6 @@ pub const CANCELED: &str = "canceled";
 /// How long quitting or updating waits for jobs to stop: the kill (`taskkill`
 /// gets five seconds), then `Cleanup`'s two removals at about five each at worst.
 pub const STOP_PATIENCE: std::time::Duration = std::time::Duration::from_secs(16);
-
-/// Runs a removal, trying again for about five seconds while the file is in
-/// use, backing off from 25 ms to 400 ms between tries. On Windows a killed
-/// FFmpeg's output can stay locked for a moment after the process exits
-/// (antivirus and the indexer open new files), and removal then fails with a
-/// sharing violation. On a CI runner Defender held one for over a second.
-fn patiently(remove: impl Fn() -> std::io::Result<()>) {
-    patiently_within(5_000, remove);
-}
-
-/// [`patiently`] with its waiting budget in milliseconds, so a test can give up sooner.
-fn patiently_within(budget_ms: u64, remove: impl Fn() -> std::io::Result<()>) {
-    let mut pause = 25;
-    let mut waited = 0;
-    loop {
-        match remove() {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound && waited < budget_ms => {
-                std::thread::sleep(std::time::Duration::from_millis(pause));
-                waited += pause;
-                pause = (pause * 2).min(400);
-            }
-            _ => return,
-        }
-    }
-}
 
 /// Reads a pipe line by line, tolerating bytes that are not UTF-8.
 async fn forward_lines(pipe: impl AsyncRead + Unpin, is_log: bool, tx: mpsc::Sender<(bool, String)>) {
@@ -1112,63 +1096,24 @@ mod tests {
         assert_eq!(explain(&lines), "[h264_nvenc @ 0x1] Cannot load libcuda.so.1");
         assert_eq!(explain(&[]), "no details were given");
     }
-
-    /// A removal that fails with `kind` for its first `fails` calls, counting every call.
-    fn flaky(
-        fails: u32,
-        kind: std::io::ErrorKind,
-    ) -> (std::sync::Arc<std::sync::atomic::AtomicU32>, impl Fn() -> std::io::Result<()>) {
-        use std::sync::atomic::Ordering;
-        let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-        let counted = calls.clone();
-        let remove = move || {
-            if counted.fetch_add(1, Ordering::SeqCst) < fails {
-                Err(std::io::Error::from(kind))
-            } else {
-                Ok(())
-            }
-        };
-        (calls, remove)
-    }
-
-    #[test]
-    fn a_locked_file_is_removed_once_it_is_let_go() {
-        use std::sync::atomic::Ordering;
-        // A killed FFmpeg's output stays locked for a moment on Windows.
-        let (calls, remove) = flaky(3, std::io::ErrorKind::PermissionDenied);
-        patiently(remove);
-        assert_eq!(calls.load(Ordering::SeqCst), 4);
-
-        // Already gone: nothing to wait for.
-        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::NotFound);
-        patiently(remove);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-
-        // Locked for good: it gives up once the budget is spent rather than hang the job.
-        let (calls, remove) = flaky(u32::MAX, std::io::ErrorKind::PermissionDenied);
-        let started = std::time::Instant::now();
-        patiently_within(100, remove);
-        assert!(calls.load(Ordering::SeqCst) > 1);
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
-    }
-
     #[test]
     fn cleanup_removes_the_partial_file_and_scratch_folder() {
         let dir = tempfile::tempdir().unwrap();
         let partial = dir.path().join(".clip.1a2b.part.mp4");
         let scratch = dir.path().join("scratch");
+        let cleanup = Cleanup::begin(&partial, scratch.clone()).unwrap();
         std::fs::write(&partial, b"half a video").unwrap();
         std::fs::create_dir_all(scratch.join("pass")).unwrap();
         std::fs::write(scratch.join("pass").join("x264_2pass.log"), b"stats").unwrap();
         let kept = dir.path().join("clip.mp4");
         std::fs::write(&kept, b"the source").unwrap();
-        drop(Cleanup { partial: partial.clone(), scratch: Some(scratch.clone()) });
+        drop(cleanup);
         assert!(!partial.exists() && !scratch.exists());
         assert!(kept.exists(), "only the job's own files go");
 
         // A job that never wrote anything ends without waiting.
         let started = std::time::Instant::now();
-        drop(Cleanup { partial, scratch: Some(scratch) });
+        drop(Cleanup::begin(&partial, scratch).unwrap());
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 }

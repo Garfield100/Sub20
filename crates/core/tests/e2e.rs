@@ -419,10 +419,15 @@ async fn stopping_everything_waits_until_no_partial_file_is_left() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(partial_there(), "the encode never started writing");
+    // Meanwhile its path is on record, for the next start if this process were killed now.
+    let work = || std::fs::read_dir(b.root.join("work")).unwrap().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let recorded = std::fs::read_to_string(work()[0].join("partial.txt")).unwrap();
+    assert!(Path::new(&recorded).exists() && recorded.contains(".slow."), "{recorded}");
 
     assert!(b.engine.stop_all(sub20_core::engine::STOP_PATIENCE).await, "every job stopped in time");
     assert_eq!(b.engine.active(), 0);
     no_leftovers(&b.root);
+    assert_eq!(work(), Vec::<PathBuf>::new(), "the records go with the files");
     assert!(!b.root.join("slow-20mb.mp4").exists());
 }
 
