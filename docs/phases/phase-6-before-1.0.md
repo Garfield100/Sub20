@@ -99,13 +99,20 @@ From reading the code, **not reproduced: failing test first.**
 
 **Acceptance.** Automated: an e2e test for each, with a truncated source for the second. Manual: none.
 
-### P6-T6: Numbers in: a size typed with a comma, and no NaN on screen
+### P6-T6: Numbers in: a size typed with a comma, and no NaN on screen [done 2026-12-21]
 **Depends on:** P6-T7 (the same session, no shared code). **Model:** Sonnet.
 
 - **A comma:** "9,5" in the dock's size picker does nothing, and in Settings clears the field and adds nothing (`Dock.svelte`, `SettingsSheet.svelte`, both `Number(...)`). One shared parser in `format.ts` that takes a comma or a point and an optional "MB" or "GB". When it can't read the text, keep it in the field and say what is wrong, in words a screen reader gets too.
 - **NaN:** `span` and `remaining` in `format.ts` show `NaN` for a non-finite time and nonsense for a negative one. Make them show zero, as `clock` does. Delete the backlog entry (found in PR #6).
 
 **Acceptance.** Automated: `format.test.ts`, and window specs for both fields. Manual: none.
+
+**Built:** `readSize` in `format.ts` gives the MB or a sentence saying what is wrong; both fields show it under the text (`role="alert"`, `aria-invalid`, `aria-describedby`) until the next keystroke.
+- **"1,024" is asked about, not guessed:** it is 1024 to some and just over 1 to others.
+- **Over 50 GB is said in both fields.** The dock used to lower it without a word, and Settings dropped it on saving.
+- **The same size twice** isn't added again. Lite keeps the list as given, and a repeated size stops the list from drawing.
+- **The dock's "MB"** hides once a unit is typed.
+- **Not changed:** the number fields in Options still take only a point (`OptionsSheet.svelte`, `number`).
 
 ### P6-T7: The public words are true, and three guides worth finding [done 2026-12-21]
 **Depends on:** none. **Model:** Opus.

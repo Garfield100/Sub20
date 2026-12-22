@@ -37,6 +37,9 @@ What changed in each release. The format follows
   newer iPhones are reported to add, is compressed with the tracks it can
   read instead of failing. If there are none, it is saved without sound and
   the finished clip says so. Sub20 Lite too.
+- A size typed with a comma, such as 9,5, is taken, and so is one with MB or
+  GB after it. A size Sub20 can't use stays in the field, with the reason
+  under it.
 
 ## [0.9.6] - 2026-11-22
 

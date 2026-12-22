@@ -30,6 +30,13 @@ const STATES: [string, string, (page: Page) => Promise<unknown>][] = [
     await page.keyboard.press("Enter");
     await page.locator(".status").getByText(/too small/).waitFor();
   }],
+  ["size it can't read", "?clips", async (page) => {
+    await page.getByLabel("Start time").waitFor();
+    await page.locator('button[aria-haspopup="dialog"]').click();
+    await page.getByLabel("Another size in MB").fill("words");
+    await page.keyboard.press("Enter");
+    await page.getByRole("alert").waitFor();
+  }],
   ["done", "?clips", async (page) => {
     await page.getByLabel("Start time").waitFor();
     await page.getByRole("button", { name: /^Compress/ }).click();

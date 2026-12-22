@@ -43,6 +43,4 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 **From Phase 6** (2026-12-21):
 - **Lite still grows a clip that already fits** (P6-T3): the cap is in the engine only. S to M.
 - **The changelog page has two `h1`s** (P6-T7). Check-free. S.
-
-**From outside pull requests:**
-- **`span` and `remaining` in `format.ts` give `NaN` for a non-finite or negative time** (found in PR #6, 2026-12-10; `clock` already shows zero). Make them do the same, with tests in `format.test.ts`. Check-free. S.
+- **Lite can hold the same size twice** (`loadSettings` in `web/backend.ts`), added in Settings before P6-T6: the size picker and Settings then fail to draw. Drop repeats when the settings load, as `tidy()` does. Check-free. S.

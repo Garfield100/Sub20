@@ -492,6 +492,70 @@ describe("a screen reader's path", () => {
     await page.close();
   });
 
+  test("a size typed with a comma or a unit is taken, and one that can't be read is kept and explained", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    const figure = page.locator('button[aria-haspopup="dialog"]');
+    const picker = page.getByRole("dialog", { name: "Size limit" });
+
+    await figure.click();
+    const field = page.getByLabel("Another size in MB");
+    await field.fill("9,5x");
+    await field.press("Enter");
+    const alert = picker.getByRole("alert");
+    assert.match(await alert.innerText(), /can't read that as a size/);
+    assert.equal(await field.inputValue(), "9,5x", "what was typed stays");
+    assert.equal(await field.getAttribute("aria-invalid"), "true");
+    assert.equal(await field.getAttribute("aria-describedby"), await alert.getAttribute("id"));
+    assert.ok(await field.evaluate((e) => e === document.activeElement), "the cursor stays in the field");
+    await shot(page, "size-problem");
+
+    await field.press("Backspace");
+    await alert.waitFor({ state: "detached" });
+    await field.press("Enter");
+    await picker.waitFor({ state: "detached" });
+    assert.match(await figure.innerText(), /9\.5\s*MB/);
+
+    await figure.click();
+    await field.fill("2 gb");
+    await field.press("Enter");
+    await picker.waitFor({ state: "detached" });
+    assert.match(await figure.innerText(), /2\s*GB/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("Settings adds a size typed with a comma, once, and explains one it can't read", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    const field = sheet.getByLabel("Add a size in MB");
+    const added = sheet.getByRole("button", { name: "Remove 9.5 MB" });
+
+    await field.fill("9,5");
+    await field.press("Enter");
+    await added.waitFor();
+    assert.equal(await field.inputValue(), "");
+    await field.fill("9.5 MB");
+    await field.press("Enter");
+    await page.waitForFunction(() => !document.querySelector<HTMLInputElement>(".add")!.value);
+    assert.equal(await added.count(), 1);
+
+    await field.fill("60 GB");
+    await field.press("Enter");
+    const alert = sheet.getByRole("alert");
+    assert.equal(await alert.innerText(), "The largest size is 50 GB.");
+    assert.equal(await field.inputValue(), "60 GB", "what was typed stays");
+    assert.equal(await field.getAttribute("aria-invalid"), "true");
+    assert.equal(await field.getAttribute("aria-describedby"), await alert.getAttribute("id"));
+    await shot(page, "settings-size-problem");
+    await field.fill("60");
+    await alert.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("the size picker offers Discord's four limits, a server boost being 100 MB", async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();

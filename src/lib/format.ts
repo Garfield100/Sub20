@@ -1,8 +1,11 @@
 // Small helpers for showing numbers the way people read them.
 
+/** Negative and non-finite times are shown as zero. */
+const atLeastZero = (seconds: number) => (Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
+
 /** 83.46 → "1:23.5", 3725 → "1:02:05.0". */
 export function clock(seconds: number, tenths = true): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const safe = atLeastZero(seconds);
   const total = tenths ? Math.round(safe * 10) : Math.floor(safe) * 10;
   const h = Math.floor(total / 36000);
   const m = Math.floor(total / 600) % 60;
@@ -28,6 +31,7 @@ export function parseClock(text: string): number | null {
 
 /** A length in words: "26.8 s", "1 min 12 s", "1 h 4 min". */
 export function span(seconds: number): string {
+  seconds = atLeastZero(seconds);
   if (seconds < 60) return `${trimZero(seconds.toFixed(1))} s`;
   const whole = Math.round(seconds);
   const h = Math.floor(whole / 3600);
@@ -52,6 +56,7 @@ export function nameParts(name: string): [string, string] {
 
 /** Time left, rounded the way a person would say it. */
 export function remaining(seconds: number): string {
+  seconds = atLeastZero(seconds);
   if (seconds < 5) return "a few seconds left";
   if (seconds < 90) return `about ${Math.round(seconds / 5) * 5} s left`;
   if (seconds < 3600) return `about ${Math.round(seconds / 60)} min left`;
@@ -87,6 +92,26 @@ export function sizeParts(mb: number): { value: string; unit: string } {
 export function sizeName(mb: number): string {
   const { value, unit } = sizeParts(mb);
   return `${value} ${unit}`;
+}
+
+/** The largest size in MB, the same as MAX_TARGET_MB in settings.rs. */
+const MOST_MB = 51_200;
+
+/**
+ * A size someone typed, in MB: "9.5", "9,5", "20 MB" or "1 GB". When it can't be used, what is wrong
+ * with it, as a sentence for under the field.
+ */
+export function readSize(text: string): { mb: number; problem?: undefined } | { mb?: undefined; problem: string } {
+  const [, number, unit] = /^(\d+[.,]?\d*|[.,]\d+)\s*(mb|gb)?$/i.exec(text.trim()) ?? [];
+  if (!number) return { problem: "Sub20 can't read that as a size. Type a number like 9.5, or 1 GB." };
+  // 1024 to some and just over 1 to others, so neither is assumed.
+  if (/^[1-9]\d{0,2},\d{3}$/.test(number)) {
+    return { problem: `${number} could mean ${number.replace(",", "")} or ${number.replace(",", ".")}. Type it without a comma.` };
+  }
+  const mb = Number(number.replace(",", ".")) * (unit?.toLowerCase() === "gb" ? 1024 : 1);
+  if (mb === 0) return { problem: "A size has to be more than 0." };
+  if (mb > MOST_MB) return { problem: `The largest size is ${sizeName(MOST_MB)}.` };
+  return { mb };
 }
 
 export function discordTier(mb: number): string | null {
