@@ -4,7 +4,7 @@
 Numbers and where they come from: none. The entry is the README's own description.
 -->
 
-**Status:** draft, not posted. **When:** day 17 or later, and **only if you decide it fits.** The list's categories on 2026-12-09 were Docs, JavaScript, Native, Mobile, Tutorials and Community, which are for libraries, bindings and learning material. A finished desktop app has no obvious home there.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21); not on the calendar. Later, and **only if you decide it fits.** The list's categories on 2026-12-09 were Docs, JavaScript, Native, Mobile, Tutorials and Community, which are for libraries, bindings and learning material. A finished desktop app has no obvious home there.
 
 ## Rules
 
@@ -33,5 +33,5 @@ Open an issue first and ask whether a finished app belongs, and under which head
 Pull request title: `Add Sub20`. Body:
 
 ```
-Sub20 is a desktop app that drives FFmpeg to encode a trimmed video to a target file size, measuring each result and encoding again if it is over. Windows and Linux, MIT, with the FFmpeg builds and their sources published with each release.
+Sub20 is a desktop app that drives FFmpeg to encode a trimmed video to a target file size, measuring each result and encoding again if it is over. Windows and Linux, MIT, with the FFmpeg builds and their sources published with each release. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 ```

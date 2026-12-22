@@ -8,6 +8,8 @@
 // sentence right after "Download", read four times on one page, read as a red flag). It is drawn only
 // where that button is the installer (Windows, with a release to read). On /download/ itself the close
 // leaves the link out (`link={false}`): the steps are on that page.
+// The short form has a Linux twin, drawn where that button is the .deb: nobody has tried the installed
+// app on a Linux desktop (owner, 21 December 2026).
 import { u } from "../lib/site";
 import { latestRelease, ROWS, cell } from "../lib/release";
 
@@ -21,10 +23,14 @@ interface Props {
 const { class: classes, steps = false, link = true } = Astro.props;
 const release = await latestRelease();
 const installer = cell(release, ROWS[0], false);
+const deb = cell(release, ROWS[1], false);
 ---
 
 {steps ? (
   <p class={classes}>Windows will warn you because Sub20 is not code-signed yet: click <b>More info</b>, then <b>Run anyway</b>. <a class="link" href={u("download/")}>Read the install steps</a></p>
-) : installer.size && (
-  <p class:list={[classes, "get-note"]} data-for="windows">If Windows stops the installer, click <b>More info</b>, then <b>Run anyway</b>.{link && <> <a class="link" href={u("download/")}>Install steps</a></>}</p>
+) : (
+  <>
+  {installer.size && <p class:list={[classes, "get-note"]} data-for="windows">If Windows stops the installer, click <b>More info</b>, then <b>Run anyway</b>.{link && <> <a class="link" href={u("download/")}>Install steps</a></>}</p>}
+  {deb.size && <p class:list={[classes, "get-note"]} data-for="linux">Nobody has tried the installed app on a Linux desktop yet.{link && <> <a class="link" href={u("download/")}>What was tested</a></>}</p>}
+  </>
 )}

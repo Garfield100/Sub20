@@ -8,7 +8,7 @@ Numbers and where they come from (owner's machine: Windows 11, RTX 5070 Ti lapto
 - Sub20's own process 7 MB; WebView2 214 MB idle: record.md "Performance (P1-T2)" (8 December 2026).
 -->
 
-**Status:** draft, not posted. **When:** day 2.
+**Status:** draft, not posted. **When:** Tuesday 2 February 2027, or r/tauri that day: one of the two.
 
 ## Rules
 
@@ -27,7 +27,7 @@ Sub20: a Rust engine that drives FFmpeg to land a video under a size limit
 ## Body
 
 ```
-I made a desktop app that trims a video and compresses it under a size, mostly so I could stop re-encoding game clips by hand to fit Discord's 20 MB upload limit. The engine is Rust, driving FFmpeg as a child process; the window is Tauri 2 with Svelte 5. MIT licensed, Windows and Linux. [[ARCH]] I'm posting here because of how the engine is put together.
+I made a desktop app that trims a video and compresses it under a size, mostly so I could stop re-encoding game clips by hand to fit Discord's 20 MB upload limit. The engine is Rust, driving FFmpeg as a child process; the window is Tauri 2 with Svelte 5. MIT licensed, Windows and Linux. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet. I'm posting here because of how the engine is put together.
 
 A few things that shaped it:
 

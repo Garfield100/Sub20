@@ -1,7 +1,7 @@
 ---
 import Doc from "../../layouts/Doc.astro";
 import DownloadMark from "../../components/DownloadMark.astro";
-import { u, RELEASES } from "../../lib/site";
+import { u, GITHUB, RELEASES } from "../../lib/site";
 import { latestRelease, ROWS, cell, sums, kindInText } from "../../lib/release";
 
 const release = await latestRelease();
@@ -42,10 +42,11 @@ const release = await latestRelease();
     </table>
   </div>
   {!release && <p class="muted">There is no release yet. Every version will be on the <a href={RELEASES}>releases page</a>.</p>}
+  <p><b>Linux is untested.</b> Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet. If you do, <a href={`${GITHUB}/issues/new/choose`}>say how it went</a>.</p>
   <p>There is no Mac version. On a Mac, <a href={u("app/")}>Sub20 Lite</a> runs in the browser.</p>
 
   <h2>The first time you open it</h2>
-  <p>The Windows installer isn't code-signed yet, so Windows warns the first time you open it; the <a href={u("code-signing/")}>code signing policy</a> says more. Updates are a separate matter: Sub20 checks each one against its own update key before installing it.</p>
+  <p>The Windows installer is not code-signed, so Windows warns the first time you open it. Signing is planned; the <a href={u("code-signing/")}>code signing policy</a> says more. Updates are a separate matter: Sub20 checks each one against its own update key before installing it.</p>
   <h3>Windows: "Windows protected your PC"</h3>
   <ol>
     <li>Open the installer.</li>
@@ -63,7 +64,7 @@ const release = await latestRelease();
   <ul>
     <li><b>Windows</b> 10 or 11, 64-bit.</li>
     <li><b>Linux</b>: 64-bit. The deb and rpm use the system's WebKitGTK; the AppImage carries its own.</li>
-    <li>A graphics card is used when there is one (NVIDIA, AMD or Intel). Without one, the processor encodes.</li>
+    <li>A graphics card is used when there is one (NVIDIA, AMD or Intel; only NVIDIA has been tried so far). Without one, the processor encodes.</li>
   </ul>
   <p>Can't install anything? <a href={u("app/")}>Sub20 Lite</a> runs in your browser.</p>
 </Doc>

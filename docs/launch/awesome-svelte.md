@@ -4,7 +4,7 @@
 Numbers and where they come from: none. The description is what the README says Sub20 is; "Svelte 5" and "Tauri 2" are from CLAUDE.md's project config.
 -->
 
-**Status:** draft, not posted. **When:** day 7. **Fit:** good. The list has an "Application Examples" section with a "Desktop" part, and its entries on 2026-12-09 included apps made with Svelte 5 and Tauri 2.
+**Status:** draft, not posted. **When:** 18 to 24 January 2027. **Fit:** good. The list has an "Application Examples" section with a "Desktop" part, and its entries on 2026-12-09 included apps made with Svelte 5 and Tauri 2.
 
 ## Rules
 

@@ -4,7 +4,7 @@
 Numbers and where they come from: none. The entry is the README's own description. The list's bar (stars or downloads) is read from its CONTRIBUTING.md on 2026-12-09; the repository's own numbers are `[[METRIC]]`, to be read from GitHub on the day.
 -->
 
-**Status:** draft, not posted. **When:** day 10, **only if the repository meets the list's bar by then.** Don't post it otherwise: the list says what it takes and the maintainers apply it.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21) until **the repository meets the list's bar** (50 stars). Don't post it otherwise: the list says what it takes and the maintainers apply it.
 
 ## Rules
 

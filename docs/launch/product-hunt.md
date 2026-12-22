@@ -7,7 +7,7 @@ Numbers and where they come from:
 - A 30 s, 218 MB clip to 19.79 MB in 3.30 s, RTX 5070 Ti, 8 December 2026: record.md "Performance (P1-T2)".
 -->
 
-**Status:** draft, not posted. **When:** day 16.
+**Status:** draft, not posted. **When:** parked (owner, 2026-12-21); not on the calendar.
 
 ## Rules
 
@@ -37,7 +37,7 @@ Hi, I'm the maker. I was always cutting clips and then re-encoding them by hand 
 
 You drop videos in, trim each with two handles, pick a size (20 MB is the default; I checked it by upload: 20,971,000 bytes went through and 20,972,000 didn't), and every result comes out under it. If a result lands over, it's encoded again at a lower bitrate, and a file over the size is never saved. On my RTX 5070 Ti a 30-second, 218 MB game clip became 19.79 MB in about 3 seconds.
 
-It's free, MIT licensed, has no account and uploads nothing. It's for Windows and Linux; there's no macOS version. [[ARCH]]
+It's free, MIT licensed, has no account and uploads nothing. It's for Windows and Linux; there's no macOS version. Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 
 What I haven't verified: only NVIDIA's encoder has been tried. If an encoder fails, the CPU takes over, and I'd like to hear how Intel and AMD cards go.
 

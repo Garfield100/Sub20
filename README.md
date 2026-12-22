@@ -17,9 +17,9 @@ When Discord says your file is too large, you have to cut the clip and
 re-encode it smaller. I kept doing both by hand, so I made one app that does
 both. Drop videos in, trim each one with two handles, pick a size, and every
 result comes out under it. Encoding runs on the graphics card when there is
-one (NVIDIA, AMD or Intel), and each result is measured: one that lands even
-a byte over the limit is encoded again until it fits. Hence the name: whatever
-you send comes out sub 20.
+one (NVIDIA, AMD or Intel; only NVIDIA has been tried so far), and each result
+is measured: one that lands even a byte over the limit is encoded again until
+it fits. Hence the name: whatever you send comes out sub 20.
 
 Sub20 is a native desktop app: a Rust engine that drives FFmpeg, in a
 [Tauri](https://tauri.app) window. It's free and open source, with no
@@ -30,8 +30,9 @@ account, no upload and no ads.
 - **Fits a size.** Bitrates are worked out from the size limit and the length
   of the kept part. Each result is measured, and one that lands over the limit
   is encoded again at a lower bitrate (up to two more times) until it fits.
-  If a GPU encoder still can't get under, the CPU encoder takes over. A file
-  over the limit is never saved; you get a message saying what to change.
+  If a GPU encoder still can't get under, it tries a smaller picture where
+  there is room for one, and then the CPU encoder takes over. A file over the
+  limit is never saved; you get a message saying what to change.
 - **Trim before compressing.** Step through the videos; each has a filmstrip
   timeline with a left and a right handle. Only the part between them is
   compressed, and the bitrate budget is spent on that part alone.
@@ -62,9 +63,9 @@ account, no upload and no ads.
 - **HDR in ordinary colour.** HDR clips from phones and games are converted,
   so they don't come out grey.
 - **Watch a folder**: each new clip joins the list, ready to trim, or is
-  compressed as it lands if you choose. The NVIDIA app's and Xbox Game
-  Bar's clip folders are offered in one click when found. On Windows it
-  can keep watching from the tray after the window is closed, start there
+  compressed as it lands if you choose. The NVIDIA app's, Xbox Game Bar's
+  and AMD Adrenalin's clip folders are offered in one click when found. On
+  Windows it can keep watching from the tray after the window is closed, start there
   when you sign in, and tell you when a clip is added or compressed, never
   during a game. Clips it compresses run at a lower priority than what you
   are doing.
@@ -89,14 +90,17 @@ kind carries, checked against a pinned SHA-256. Sub20 updates itself, each
 kind to its own kind, and every update is signed. There is no macOS
 version: 0.9.3 was the last.
 
-The Windows build isn't code-signed yet (signing is being set up; see the
-[code signing policy](https://y4dd.github.io/Sub20/code-signing/)), so the
-system warns the first time you open it:
+**Linux is untested:** Sub20's automated tests pass on Linux, but nobody has
+tried the installed app on a Linux desktop yet. If you do, please
+[say how it went](https://github.com/Y4dd/Sub20/issues/new/choose).
+
+The Windows build is not code-signed. Signing is planned; the
+[code signing policy](https://y4dd.github.io/Sub20/code-signing/) says more.
+Until then, Windows warns the first time you open it:
 
 - **Windows** shows "Windows protected your PC". Click **More info**, then
   **Run anyway**.
-- **Linux** (AppImage, deb, rpm) opens without a warning. Make the AppImage
-  executable first: `chmod +x Sub20*.AppImage`.
+- **Linux** has no such warning. Make the AppImage executable first: `chmod +x Sub20*.AppImage`.
 
 Each release lists SHA-256 checksums in `SHA256SUMS.txt`, to check a
 download against.
@@ -261,12 +265,16 @@ is not installed.
 
 ## What has and has not been tested
 
-The engine was first built and tested on Linux x86-64 with FFmpeg 6.1: all unit
-and end-to-end tests, and the app itself launched, trimmed and compressed real
-files. On Windows 11 with FFmpeg 9.0 and an NVIDIA RTX GPU, every test passes,
-including NVENC jobs. NVIDIA's H.264 encoder cannot go below roughly 600 kbps
-at 720p, so when a limit is too tight for it the job switches to the CPU
-encoder rather than save a file over the limit. The other hardware encoder
+**The installed Linux app is untested.** Sub20's automated tests, real FFmpeg
+encodes among them, pass on Ubuntu, but nobody has tried the installed app (the
+AppImage, deb or rpm) on a Linux desktop yet. Early in development the app was
+run on Linux straight from its source, which says little about the packages.
+
+On Windows 11 with FFmpeg 9.0 and an NVIDIA RTX GPU, every test passes,
+including NVENC jobs. NVIDIA's H.264 encoder would not go below about
+620 kbps on a busy 720p test clip, so when a limit is too tight for it the job
+tries a smaller picture (720p at the least) on the same encoder, then the CPU
+encoder, rather than save a file over the limit. The other hardware encoder
 paths (Quick Sync, AMF, Media Foundation, VAAPI) use common FFmpeg settings
 for those encoders but have only been exercised through their
 failure-and-fallback path so far. A release build has been installed, used
@@ -274,9 +282,9 @@ and updated on Windows.
 
 ## Coming next
 
-The road to 1.0 is in [docs/plans](docs/plans/README.md): a beta with
-testers on Windows and Linux, a code-signed Windows installer, and Sub20
-Lite, the same app in a browser with nothing uploaded.
+The road to 1.0 is in [PLAN.md](PLAN.md). Code signing for the Windows
+installer is planned for later. Sub20 Lite, the same app in a browser with
+nothing uploaded, is still being tested.
 
 ## Licence
 

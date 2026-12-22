@@ -35,6 +35,7 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
     </table>
   </div>
   <p>The percentages are of the target size. HEVC and AV1 on the GPU went over most of the time, by 0.2 to 9.7%, and once by 15.7%. SVT-AV1 never went over, but on some clips it landed at 60 to 69%, which is picture quality given away.</p>
+  <p>That was SVT-AV1 left at its defaults. Since 9 December 2026 Sub20 sets its rate control's <code>undershoot-pct</code> to 5, and on the same 26 cases those clips land at 90 to 93%, still with none over. The exception is an aim trainer recording, at 60% for 20 MB and 76% for 10 MB: it is so easy to encode that it doesn't need the bits.</p>
 
   <h2>Never saving a file that's over</h2>
   <p>So the app checks. After every encode Sub20 reads the file's size, and a result even one byte over is not saved. It is encoded again at a lower bitrate, taking whichever is lower of two guesses: the bitrate scaled down by the miss with 3% to spare, or the bitrate minus the miss spread over the clip's length with a quarter to spare. (<a href={code("crates/core/src/plan.rs")}><code>lower_bitrate</code></a>).</p>

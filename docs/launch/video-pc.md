@@ -6,7 +6,7 @@ Numbers and where they come from:
 - For reference only: the engine measured a 30 s, 218 MB game clip becoming 19.79 MB in 3.30 s for the whole job, first try (RTX 5070 Ti, 8 December 2026: docs/plans/record.md "Performance (P1-T2)"). The animation's own clip will differ.
 -->
 
-**Status:** draft script, not made. **When:** day 8. **For:** a PC. The iPhone and Android videos are dropped (owner, 2026-12-09).
+**Status:** draft script, not made. **When:** parked (owner, 2026-12-21); not on the calendar. **For:** a PC. The iPhone and Android videos are dropped (owner, 2026-12-09).
 
 ## What it is made from
 
@@ -40,6 +40,8 @@ Every sentence there is something the app does: the video is never uploaded; the
 
 ```
 Discord says "file too large"? Trim the clip and fit it under the limit with Sub20: free, open source, Windows and Linux. https://y4dd.github.io/Sub20/
+
+Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet.
 ```
 
 ## Not in this script

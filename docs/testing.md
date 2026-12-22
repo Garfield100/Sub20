@@ -37,6 +37,8 @@ what the sheet says.
 2. **Linux:** install the deb or the rpm, or make the AppImage executable
    (`chmod +x Sub20*.AppImage`) and run it.
    *Expected:* Sub20 is in your applications menu (deb, rpm) and opens.
+   Nobody has tried the installed app on a Linux desktop yet, so whether it
+   opens at all is already worth reporting.
 3. *Expected on both systems:* the first screen shows the yellow bracket
    and **Drop videos here**. Settings lists encoders under **Encoders**,
    each marked **Works** or **Not working**.
