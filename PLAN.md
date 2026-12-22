@@ -55,8 +55,9 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-21: **1.0 no longer waits on testers, Linux or SignPath** (owner). Nothing had been posted and no application made. The wait for testers ends on **10 January 2027** with whatever has come in; 1.0.0 is planned for **12 January**, and only an open crash, lost-file or over-limit bug holds it. **The Arch check is skipped**: Sub20 says publicly that Linux is untested. Don't apply to SignPath yet: it asks for a reputation (1 star today). Apply at about 100 stars and two outside write-ups (the Main Agent's figures; SignPath publishes none).
 - 2026-12-21: **Phase 6 planned, ahead of 1.0** (owner): three faults reproduced in the engine (a clip's location kept in the result, an undecodable second sound track failing the job, a clip that fits growing to fill the limit), three found by reading, the public words, and 0.9.7. **Phase 7 planned, after 1.0**: five small tasks, with a four-rule test for features in its file. No feature goes in before 1.0.
 - 2026-12-21: **One post a week from 26 January 2027**, in place of the 17-day calendar (owner): the owner has two 15-minute sittings a week. Any Hacker News text is written by the owner, never drafted: the site bans generated text.
+- 2026-12-21: **A root page and canonical links** (owner): `Y4dd/y4dd.github.io` is a repository of its own, holding a small page and a `robots.txt` that names `/Sub20/sitemap-0.xml`, because Search Console had not fetched the sitemap for weeks and Google showed the site as "GitHub Pages documentation". Every page of the site also names itself as canonical (P6-T7), which reverses "no canonical until there is a domain". The page says Linux is untested: change it when that changes.
 
 ---
 
 ## Open questions
-- **A root page at `y4dd.github.io`** with a `robots.txt` that names the sitemap, and a canonical link on every page (which reverses "no canonical until there is a domain"): yes or no.
+- None.

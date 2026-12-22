@@ -112,7 +112,7 @@ One session, because both halves edit the same pages. Commit them apart. Nothing
 - `file-too-large` gets a short "What changed" (the limit was 10 MB earlier in 2026), for people who still search 8, 10 and 25 MB. Read the date on a Discord page first; the research found two.
 - `nvidia-instant-replay` gets real sizes from `record.md`, called NVIDIA app recordings.
 - Update `guides.ts`, and `checked` only after rereading the guide against the app.
-- **No canonical link and no root page** unless the brief says the owner agreed.
+- **A canonical link** on every page, naming itself (owner, 2026-12-21). The host's root page is a repository of its own, made by the Main Agent.
 
 **Acceptance.** Automated: the site builds, `copy-lint` and `check.mjs` as P4-T2 ran them; `grep` finds no "500 MB" for a server, no "being set up", and no `[[ARCH]]`. Manual: none; the owner reads the write-up before 0.9.7 is published, because publishing puts it live.
 
