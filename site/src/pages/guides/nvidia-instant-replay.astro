@@ -4,12 +4,26 @@ import { u } from "../../lib/site";
 ---
 
 <Doc
-  title="Send an NVIDIA Instant Replay clip on Discord | Sub20"
+  title="NVIDIA Instant Replay clip too big for Discord? Fix it | Sub20"
   description="Instant Replay clips are recorded at a high bitrate, so most are over Discord's 20 MB limit. Where the NVIDIA app saves them, and how to send one with your microphone in it."
   current="guides"
-  heading="Send an NVIDIA Instant Replay clip on Discord"
+  heading="NVIDIA Instant Replay clip too big for Discord"
   lead="Instant Replay records at a high bitrate so the moment looks sharp, which puts most clips well over Discord's 20 MB limit. Trim it and compress it to the limit, and it sends."
 >
+  <h2>How big the clips are</h2>
+  <p>Three recordings made with the NVIDIA app, compressed for the 20 MB limit on 14 November 2026:</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">Length</th><th scope="col">As recorded</th><th scope="col">From Sub20</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">30 seconds</th><td>218 MB</td><td>19.29 MB</td></tr>
+        <tr><th scope="row">2 min 20 s</th><td>740 MB</td><td>18.86 MB, scaled to 1080p</td></tr>
+        <tr><th scope="row">2 min 49 s</th><td>902 MB</td><td>19.37 MB, scaled to 720p and softer</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Each took 5 to 9 seconds on an RTX 5070 Ti laptop. The longer the clip, the less detail 20 MB can hold, so trim first.</p>
+
   <h2>Where the clips are</h2>
   <p>The NVIDIA app saves clips in your Videos folder, under <code>NVIDIA</code>, in a folder per game: <code>Videos\NVIDIA\Game name</code>. The app's own settings say where, if you changed it.</p>
 
@@ -21,7 +35,7 @@ import { u } from "../../lib/site";
     <li>Press <b>Compress</b>. On an NVIDIA card, the card does the encoding.</li>
     <li>Press Ctrl+C and paste into Discord, or drag the file from under the timeline into the channel.</li>
   </ol>
-  <p>The result is saved next to the clip as <code>name-20mb.mp4</code>. Nine Instant Replay clips of up to 1 minute 40 seconds, all over 20 MB, came out between 88% and 99.7% of the limit, every one under it.</p>
+  <p>The result is saved next to the clip as <code>name-20mb.mp4</code>. Nine other NVIDIA app recordings of up to 1 minute 40 seconds, all over 20 MB, came out between 88% and 99.7% of the limit, every one under it.</p>
 
   <h2>Keep your microphone</h2>
   <p>The NVIDIA app can record your microphone on a sound track of its own, apart from the game. Sub20 mixes every track into one, so your voice is in the clip you send. The stage says so ("2 sound tracks, mixed"). <b>Mix all sound tracks</b> in Options turns it off.</p>
@@ -34,5 +48,5 @@ import { u } from "../../lib/site";
     <li>To skip the trim, switch on <b>Compress new videos straight away</b>: each clip is compressed as it lands, at a lower priority than your game, History lists the results with <b>Open</b> and <b>Copy</b>, and Windows tells you when one is ready.</li>
     <li>No notice shows while a game fills the screen: they wait and arrive together afterwards.</li>
   </ul>
-  <p>Xbox Game Bar's clips get the same: <b>Watch Xbox Game Bar clips</b>, for <code>Videos\Captures</code>.</p>
+  <p>Two other recorders get the same when their folder is there: <b>Watch Xbox Game Bar clips</b>, for <code>Videos\Captures</code>, and <b>Watch AMD Adrenalin clips</b>, for <code>Videos\Radeon ReLive</code>.</p>
 </Doc>

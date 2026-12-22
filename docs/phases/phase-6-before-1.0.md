@@ -93,7 +93,7 @@ From reading the code, **not reproduced: failing test first.**
 
 **Acceptance.** Automated: `format.test.ts`, and window specs for both fields. Manual: none.
 
-### P6-T7: The public words are true, and three guides worth finding
+### P6-T7: The public words are true, and three guides worth finding [done 2026-12-21]
 **Depends on:** none. **Model:** Opus.
 
 One session, because both halves edit the same pages. Commit them apart. Nothing is deployed until 0.9.7.
@@ -112,7 +112,7 @@ One session, because both halves edit the same pages. Commit them apart. Nothing
 
 | Guide | Search | Title | H1 |
 | --- | --- | --- | --- |
-| `hevc` | discord hevc not playing | Discord HEVC (H.265) video not playing: why, and the fix | Discord HEVC video not playing: why, and how to fix it |
+| `hevc` | does discord support hevc / h265 | Does Discord support HEVC (H.265)? Yes, but not on every device | the same |
 | `file-too-large` | discord file too large, 20 MB limit | Discord file too large? The 20 MB limit and how to fit it | Discord file too large? What the limit is, and how to fit it |
 | `nvidia-instant-replay` | nvidia clip too big for discord | NVIDIA Instant Replay clip too big for Discord? Fix it | NVIDIA Instant Replay clip too big for Discord |
 
@@ -122,6 +122,14 @@ One session, because both halves edit the same pages. Commit them apart. Nothing
 - **A canonical link** on every page, naming itself (owner, 2026-12-21). The host's root page is a repository of its own, made by the Main Agent.
 
 **Acceptance.** Automated: the site builds, `copy-lint` and `check.mjs` as P4-T2 ran them; `grep` finds no "500 MB" for a server, no "being set up", and no `[[ARCH]]`. Manual: none; the owner reads the write-up before 0.9.7 is published, because publishing puts it live.
+
+**Built:** two commits, the words first and the guides second. Nothing is deployed.
+- **Linux:** one sentence everywhere, "Sub20's automated tests pass on Linux, but nobody has tried the installed app on a Linux desktop yet." It says "Sub20's tests", not "the Linux builds", because CI tests the code on Ubuntu and never runs the deb, rpm or AppImage. A Linux visitor's hero and close buttons download the .deb directly, so they carry a short form too (`SmartScreenNote.astro`).
+- **Signing:** the public pages say "planned" and don't name SignPath, since no application exists. The owner's own words for the warning ("not code-signed yet") are unchanged.
+- **Show HN:** no draft title or comment is left, only a table of figures with their sources. It also says to expect the question about AI.
+- **The guides:** the HEVC guide's title and H1 changed on the Main Agent's word: people who find it ask whether Discord supports HEVC, so it answers that first and keeps "not playing" as a section. Discord's File Attachments FAQ gives "August 2026", so the page says that and not the 13th, which is only on X. 8 and 25 MB are named as numbers other pages say, never as Discord's past limits. Discord's codecs page doesn't mention HEVC, so the reason one computer plays it and another doesn't is worded as our reading.
+- **The nine clips** in the NVIDIA guide were called Instant Replay clips; `record.md` calls them NVIDIA app recordings, so the guide does now.
+- **Checks:** the taste skill was removed from this machine on 12 December, so `copy-lint` and `check.mjs` could not run. In their place: a throwaway Playwright pass over 10 pages at `check.mjs`'s five sizes and 320 px, as a Windows and as a Linux visitor (sideways overflow, text past the screen, console errors, dead links: none), and pictures looked at. Bring the skill back before P4-T8's gate.
 
 ### P6-T8: 0.9.7, ready for the owner's tag
 **Depends on:** P6-T1, P6-T2, P6-T3, P6-T7. **Model:** Opus.
