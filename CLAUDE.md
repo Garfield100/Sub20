@@ -36,7 +36,7 @@ real_use: none                                # no telemetry, by rule; Copy diag
 inbox: npm run inbox (what other people did on GitHub since the last look, then moves its cursor); npm run inbox -- --waiting (open threads over a day without the owner's word)
 github_replies: post as the owner without asking only labels, assigning a volunteer, and one acknowledgement per thread, word for word `ACK` in `scripts/inbox.mts` (so `--waiting` still counts the thread); every answer, review, close or merge is drafted for the owner (owner, 2026-12-09)
 github_events: the cloud scheduled task trig_01Hk53d3Qx8EhMmioSR9p6QS (claude.ai/code/routines) labels and acknowledges each new issue and pull request from others within minutes; discussions and comments wait for the inbox
-test_safety: never touch the owner's real Sub20 settings, history, bench or watch memory (test copies use their own identifier); never download or run third-party FFmpeg binaries on this machine (CI fetches them); never capture the owner's screen; never print the updater key; cargo always through `node scripts/cargo.mjs` (the shared target outside OneDrive, with a lock)
+test_safety: never touch the owner's real Sub20 settings, history, bench or watch memory (test copies use their own identifier); never download or run third-party FFmpeg binaries on this machine (CI fetches them); never capture the owner's screen; never print the updater key; cargo always through `node scripts/cargo.mjs` (the shared target outside the repo, with a lock)
 ```
 
 ### Hard rules
@@ -54,7 +54,7 @@ test_safety: never touch the owner's real Sub20 settings, history, bench or watc
 - Don't state unverified library, platform or hardware facts as true in code comments or docs ("Verified, and not" below says what is).
 
 ### Environment
-- **The owner's machine:** Windows 11, RTX 5070 Ti laptop GPU (NVENC verified), FFmpeg 9.0, Node 26, Git Bash and PowerShell 5.1. The repo is in OneDrive: build output goes to `%LOCALAPPDATA%\sub20-target`. Verified.
+- **The owner's machine:** Windows 11, RTX 5070 Ti laptop GPU (NVENC verified), FFmpeg 9.0, Node 26, Git Bash and PowerShell 5.1. The repo is at `C:\Users\yadds\Projects\Sub20`, out of OneDrive since 2026-12-21; build output goes to `%LOCALAPPDATA%\sub20-target`. Verified.
 - **Linux:** the owner's Arch machine, by hand; CI's Ubuntu 24.04 with distro FFmpeg. The installed Linux build is unverified.
 - **Other GPUs (Quick Sync, AMF, Media Foundation, VAAPI):** success paths unverified; only fall-back has run.
 - **CI:** GitHub Actions, Ubuntu 24.04 and windows-latest (Chocolatey FFmpeg).
@@ -143,7 +143,7 @@ Adding a capability touches, in order: a core function with a test → a command
 - `cargo test --workspace`: `crates/core/tests/e2e.rs` runs real FFmpeg encodes and skips itself when FFmpeg is missing.
 - `cargo run -p sub20-core --example compress -- [--mb 20] [--encoder NAME] [--out DIR] FILE...` compresses real clips with the app's engine and prints size, encoder and attempts. History stays off.
 - Before finishing: `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `npx svelte-check`. All three are clean today; keep them clean.
-- The repo lives in a OneDrive folder on the owner's machine; `target/` is excluded from sync (owner, 2026-12-08). `node scripts/cargo.mjs` points `CARGO_TARGET_DIR` outside the repo (`%LOCALAPPDATA%\sub20-target`) so worktrees share one build, and holds a lock of its own, because cargo lets its lock go before `cargo test` runs the binaries (LNK1104 between worktrees). Run cargo through it.
+- `node scripts/cargo.mjs` points `CARGO_TARGET_DIR` outside the repo (`%LOCALAPPDATA%\sub20-target`) so worktrees share one build, and holds a lock of its own, because cargo lets its lock go before `cargo test` runs the binaries (LNK1104 between worktrees). Run cargo through it.
 - CI (`.github/workflows/ci.yml`) skips commits that change only prose (`*.md`, `docs/`, `LICENSE`; not `licenses/`, whose FFmpeg licence the build embeds). It runs fmt, `clippy -D warnings` and the tests on Windows and Ubuntu with FFmpeg installed, plus `svelte-check`, the build, `npm audit --omit=dev` and `cargo deny check advisories`. `deny.toml` fails "unmaintained" only for direct dependencies; the ones inside Tauri's tree (zbus, proc-macro-error) are Tauri's.
 - `npm run set-version -- x.y.z` writes the version into `package.json`, `tauri.conf.json` and the workspace `Cargo.toml`, and refreshes both lock files.
 - `/lite-lab.html` under `npm run dev` is the Sub20 Lite size test: it encodes chosen files with WebCodecs through `src/lib/web/fit.ts` and reports how close each lands to the limit. Dev only; neither build includes it. `lab.run(files)` runs it from a script.
