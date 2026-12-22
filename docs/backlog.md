@@ -40,5 +40,10 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **200 filmstrips take about two minutes,** two at a time (`pick.md` 16, never moved here). S.
 - **The watch never tries again after a passing failure,** such as a full disk. S to M.
 
+**From Phase 6** (2026-12-21):
+- **The plan row names a bitrate the encode won't use** when the source caps it (P6-T3): "18.8 Mbps" for a clip encoded at 6.8. The owner's call, since it changes what the plan says. S to M.
+- **Lite still grows a clip that already fits** (P6-T3): the cap is in the engine only. S to M.
+- **The changelog page has two `h1`s** (P6-T7). Check-free. S.
+
 **From outside pull requests:**
 - **`span` and `remaining` in `format.ts` give `NaN` for a non-finite or negative time** (found in PR #6, 2026-12-10; `clock` already shows zero). Make them do the same, with tests in `format.test.ts`. Check-free. S.
