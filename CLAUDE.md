@@ -55,7 +55,7 @@ test_safety: never touch the owner's real Sub20 settings, history, bench or watc
 
 ### Environment
 - **The owner's machine:** Windows 11, RTX 5070 Ti laptop GPU (NVENC verified), FFmpeg 9.0, Node 26, Git Bash and PowerShell 5.1. The repo is at `C:\Users\yadds\Projects\Sub20`, out of OneDrive since 2026-12-21; build output goes to `%LOCALAPPDATA%\sub20-target`. Verified.
-- **Linux:** the owner's Arch machine, by hand; CI's Ubuntu 24.04 with distro FFmpeg. The installed Linux build is unverified.
+- **Linux:** CI's Ubuntu 24.04 with distro FFmpeg. The installed Linux build is untested, and Sub20 says so publicly (owner, 2026-12-21, who skipped the check on their Arch machine).
 - **Other GPUs (Quick Sync, AMF, Media Foundation, VAAPI):** success paths unverified; only fall-back has run.
 - **CI:** GitHub Actions, Ubuntu 24.04 and windows-latest (Chocolatey FFmpeg).
 - **Discord:** free limit 20 MiB, verified by upload (Engine decisions, "Discord facts").
@@ -303,4 +303,4 @@ Unverified, so check these first on a new machine:
 ## Loose ends
 
 - The quit question and Copy diagnostics have been tried on Windows only; the crash log has only been built and type-checked.
-- Cutting a result has run in the real window on Windows (owner, 15 November 2026). WebView2 plays the cut file, not the uncut one from cache, after a cut keeps its name (P3-T6), and Discord's phone app honours an MP4 cut's edit list (P3-T2; both owner, 9 December 2026). Unverified: the same cache question in WebKitGTK (P3-T6's Arch half).
+- Cutting a result has run in the real window on Windows (owner, 15 November 2026). WebView2 plays the cut file, not the uncut one from cache, after a cut keeps its name (P3-T6), and Discord's phone app honours an MP4 cut's edit list (P3-T2; both owner, 9 December 2026). Unverified: the same cache question in WebKitGTK.

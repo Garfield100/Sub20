@@ -32,9 +32,8 @@ Lite, if its gate is still open (1.0 launches the desktop app alone).
 - **Needs Phase 3:**
   - T6 needs P3-T7's reports: the testers' before-and-after sizes and their permission to quote.
   - T7 needs:
-    - P3-T6's Arch pass, before the notes speak for Linux;
     - P3-T7's list of open reports, with no crash, over-limit or lost-file bug among them;
-  - T3's wording follows the Arch answer before its drafts are final. 1.0 ships unsigned (owner, 2026-12-09); signing comes in a 1.0.x if SignPath grants it.
+  - The Arch check was skipped (owner, 2026-12-21): the drafts, the site and the notes say Linux is untested (P6-T7). 1.0 ships unsigned (owner, 2026-12-09); signing comes in a 1.0.x if SignPath grants it.
 - **Check budget:** about 11 of 30 minutes, plus 3 if T8's fixes need a taste step.
   - **One hardware sitting (T7):** about 8 minutes.
   - **One taste step (T5):** about 3 minutes.
@@ -189,6 +188,15 @@ Plan 5's 5.7 and 5.8. The drafts go in `docs/launch/`, one file each, written as
 - **Automated:** none; the drafts are prose. The Built line lists each draft's figures and their sources.
 - **Manual:** none.
 
+**The calendar, changed** (owner, 2026-12-21; P6-T7 writes it into `docs/launch/README.md`): one post a week, small places first, and a slipped week moves the rest.
+- **18 to 24 January 2027:** AlternativeTo, and the awesome-svelte pull request.
+- **Tue 26 January:** r/software or one game community, whichever's rules allow it.
+- **Tue 2 February:** r/tauri or r/rust, one of them.
+- **Tue 9 February:** Show HN, only with a free hour that day and an account Hacker News lets post one.
+- **Tue 16 February:** r/discordapp or a game community.
+- **Thu 25 February:** look back, and go on or stop.
+- **Parked:** r/sveltejs, r/opensource, r/coolgithubprojects, Product Hunt, the short video, awesome-rust (its 50 stars), awesome-ffmpeg.
+
 **Built:** 17 files in `docs/launch/` beside `beta-post.md`: the calendar (`README.md`) and one draft each for Show HN, eight Reddit posts (r/rust, r/sveltejs, r/tauri, r/opensource, r/software, r/coolgithubprojects, r/discordapp, and a template for a game community), AlternativeTo, Product Hunt, pull requests to awesome-svelte, awesome-rust and awesome-ffmpeg, a note that awesome-tauri takes no applications, and the PC video script. Each file's comment lists its figures and sources; all come from `record.md` or `CLAUDE.md` (P1-T2's table and window numbers, the first-try counts of 26 and the 7% aim, the 691 kbps floor, 24.7 s against 18.2 s, the generated hour at 481 MB, 37 minutes, the 20,971,000/20,972,000-byte upload, the nine NVIDIA clips at 88 to 99.7%) and the owner's Discord check (P2-T5, P2-T12). Decisions:
 - **Rules.** Hacker News's Show HN page and the awesome lists' contributing files were read on 2026-12-09 and are quoted with their links. Reddit (blocked in the browser pane, a login wall for plain requests), AlternativeTo and Product Hunt (403) refused automated access, so those drafts carry a marked `[[RULES]]` block saying so, to be filled the week of posting: rules read now would be stale by then anyway, and nothing was worked around.
 - **Owner's answers (2026-12-09).** No draft says anything about signing, apart from Show HN's "If asked" list; the address is `y4dd.github.io/Sub20`; the phone videos are dropped; the posts say only NVIDIA's encoder was tried and the CPU takes over when one fails; no release cadence. The video reuses T5's animation, not a screen recording with a real Discord.
@@ -268,6 +276,8 @@ Plan 5's 5.1.
 ### P4-T6: Real numbers, quotes and visits on the site
 **Depends on:** P3-T7, P4-T5. **Model:** Opus.
 
+**It doesn't hold 1.0** (owner, 2026-12-21). If P3-T7 closes on 10 January 2027 with nothing to quote, this closes with "none given".
+
 Plan 5's 5.2 and 5.5. **Visits: none** (owner, 2026-12-09): the site keeps no analytics; GitHub's download counts (T4's `npm run stats`) are the measure. The counter half below is not built. **Needs Phase 3:** the testers' sizes before and after, and their words, with permission (plan 3's "ask each").
 
 **Numbers and quotes:** shown on the home page where it can carry them. None invented. If there are none, the page stays as it is, and this half closes with "none given".
@@ -289,7 +299,7 @@ A counter reverses CLAUDE.md's "No analytics, cookies or third-party requests" f
 - **Manual:** none.
 
 ### P4-T7: Release 1.0.0, and its sitting
-**Depends on:** P3-T6, P3-T7. **Model:** Opus.
+**Depends on:** P3-T7, P6-T8. **Model:** Opus. **Planned for 12 January 2027.**
 
 Plan 5's 5.6, the way plan 2 released 0.9.0. Phase 4's Depends on holds: no open crash, over-limit or lost-file bug.
 
@@ -303,7 +313,7 @@ Plan 5's 5.6, the way plan 2 released 0.9.0. Phase 4's Depends on holds: no open
    - `guide()`'s "isn't code-signed yet" line in `collect-release.mjs`.
 
    **If not**, all of these stay as they are and say nothing new.
-5. **If P3-T6's Arch half has passed,** the notes may say the AppImage updates itself. Otherwise Linux stays as the README has it.
+5. **The notes say Linux is untested,** as the README does (P6-T7).
 6. **Push, CI, then the dry run of `release.yml` by hand.** The dry run's `latest.json` has every key, each with a signature.
 
 **The tag and after** (the owner's):
@@ -324,7 +334,7 @@ Plan 5's 5.6, the way plan 2 released 0.9.0. Phase 4's Depends on holds: no open
    **Pass:** it comes back in the tray with no window, and Copy diagnostics says 1.0.0. **Failure:** it doesn't come back, comes back with a window, or comes back at the old version.
 2. **If signed:** download the installer from the release page in a browser and run it. **Pass:** Windows names SignPath Foundation as the publisher. **Failure:** it says "Unknown publisher". If 1.0.0 is the first signed release, this is the step P3-T8 left for this phase.
 
-P3-T6 checks the AppImage's update, so it isn't repeated here.
+The AppImage's update is unchecked: the Arch sitting was skipped.
 
 **Acceptance.**
 - **Automated:** CI and the dry run; the read of the draft; the live site's links.

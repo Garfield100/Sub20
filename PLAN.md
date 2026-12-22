@@ -16,7 +16,7 @@ The owner, alone: a developer who records game clips (NVIDIA app, Windows) and s
 4. Sub20 Lite past its gate (it doesn't hold up the launch).
 
 ### Environment
-As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), Arch by hand, CI on Ubuntu and Windows. Unverified: GPU encoders other than NVENC, the installed Linux build.
+As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on Ubuntu and Windows. Unverified: GPU encoders other than NVENC, the installed Linux build.
 
 ---
 
@@ -27,16 +27,18 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), Arch by
 | 0 | Harness: one `check` that passes, the hook, CI running it, the mock driven by a browser test, fixes the audit found blocking | done |
 | 1 | The critique: performance, usability and UI, feature completeness, code quality, each as ranked findings; the owner picks | done |
 | 2 | The critique's fixes (the owner's picks, at most 8) | done |
-| 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T6 waits on its Arch half; T7, T8 wait on reports and SignPath) |
-| 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T6 waits on testers, T7 on P3-T6 and P3-T7, T8 after T6) |
+| 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
+| 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
+| 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | in progress |
 | 5 | Lite past its gate (plan 4) | not started |
+| 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
 Check budget: 15 × 2 = **30 minutes** of manual checks per phase at most. Hardware and Discord steps are batched, spread across phases to fit.
 
 ### The owner, now
-Calendar-bound, so they start beside Phase 0 rather than wait for Phase 3:
-- Post the beta post (`docs/launch/beta-post.md`) for three to five testers, one not on NVIDIA.
-- SignPath (3.8): apply, or check the application.
+- Read the write-up (P4-T2), then tag and publish 0.9.7 once P6-T8 says it is ready.
+- Send the beta message (`docs/launch/beta-post.md`) the same day.
+- Search Console: resubmit the sitemap now; request the missing pages after 0.9.7 is published.
 
 ---
 
@@ -50,9 +52,11 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-09: **The GitHub inbox** (owner): the Main Agent triages issues, pull requests and discussions with `npm run inbox`, at each sitting and every 20 minutes while it runs; no separate agent. Agents may post labels, assignments and one short acknowledgement per thread without asking; everything else is drafted for the owner. Contributors' code is never run on the owner's machine.
 - 2026-12-09: **New GitHub threads answered in minutes** (owner): a cloud scheduled task labels and acknowledges each issue and pull request others open (CLAUDE.md's `github_events`; no connectors). **Issues for outsiders** (owner): only work agents can't do (other GPUs, Linux distributions, packaging) or teaching work, outside `risky_paths` and `hot_spots`, one home per item, and a public issue stays the outsiders' (CLAUDE.md, "GitHub issues"). CONTRIBUTING asks contributors to say when an AI tool wrote much of a change, and releases a claim after two weeks without a pull request. The daily reminder of waiting threads was dropped.
 - 2026-12-10: **No Agent Teams for now** (owner): Claude Code's experimental Agent Teams would replace the Main Agent and worker pool badly here: teammates share one checkout (no worktree each), aren't restored on resume, can't start the reviewer, inherit the lead's permissions, and cost several times a session (the docs say about 7× in plan mode), with no measured gain in quality. Revisit if teammates get a worktree each and survive a resume, or a task needs workers to talk mid-task.
+- 2026-12-21: **1.0 no longer waits on testers, Linux or SignPath** (owner). Nothing had been posted and no application made. The wait for testers ends on **10 January 2027** with whatever has come in; 1.0.0 is planned for **12 January**, and only an open crash, lost-file or over-limit bug holds it. **The Arch check is skipped**: Sub20 says publicly that Linux is untested. Don't apply to SignPath yet: it asks for a reputation (1 star today). Apply at about 100 stars and two outside write-ups (the Main Agent's figures; SignPath publishes none).
+- 2026-12-21: **Phase 6 planned, ahead of 1.0** (owner): three faults reproduced in the engine (a clip's location kept in the result, an undecodable second sound track failing the job, a clip that fits growing to fill the limit), three found by reading, the public words, and 0.9.7. **Phase 7 planned, after 1.0**: five small tasks, with a four-rule test for features in its file. No feature goes in before 1.0.
+- 2026-12-21: **One post a week from 26 January 2027**, in place of the 17-day calendar (owner): the owner has two 15-minute sittings a week. Any Hacker News text is written by the owner, never drafted: the site bans generated text.
 
 ---
 
 ## Open questions
-- **SignPath** (3.8): granted yet?
-- **Visits on the site** (5.5): a counter or none.
+- **A root page at `y4dd.github.io`** with a `robots.txt` that names the sitemap, and a canonical link on every page (which reverses "no canonical until there is a domain"): yes or no.

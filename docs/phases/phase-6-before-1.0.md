@@ -1,0 +1,133 @@
+# Phase 6: Safe before 1.0
+
+**Status:** see `PLAN.md`. **Runs before Phase 4's release (P4-T7)**, out of number order. **Depends on:** none. **Read first:** `CLAUDE.md`
+
+## Goal
+The faults the December research found are fixed, the public words are true, and 0.9.7 is out before anyone new is asked to try Sub20. Serves priorities 2 and 3.
+
+## In scope
+The eight tasks below. T1, T2 and T3 hold 0.9.7. T4 to T6 go into it if they have landed, and otherwise into 1.0.
+
+## Out of scope
+New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
+
+---
+
+## Tasks
+
+**Order:**
+- **Wave 1:** T1, T3 and T7, one session each.
+- **Wave 2, as each session frees up:** T2 after T1 (both change `command.rs`), T4 after T3 (both change `engine.rs`), T6 after T7.
+- **Wave 3:** T5 after T4. T8 once T1, T2, T3 and T7 have landed.
+- **Shared files:** T2 and T3 both touch `engine.rs`; whichever lands second rebases. Only T7 edits the README and the site.
+- **Check budget:** about 3 of 30 minutes (T2's phone clip, if anyone has one).
+- **Source:** the research of 2026-12-21. "Reproduced" means the Main Agent ran it through the `compress` example that day, FFmpeg 9.0.2, on generated clips.
+
+### P6-T1: A result never carries the source's location
+**Depends on:** none. **Model:** Opus.
+
+**Reproduced:** a clip with `location=+51.5000-000.1200/` in its metadata came out of the engine with `location` and `location-eng` still set. Nothing in the engine passes `-map_metadata`, and 0.9.6 is the same. Android phones probably store location this way (not checked), so a clip posted to Discord can say where it was filmed.
+
+**Build:** drop the source's metadata from every result: `command::build` (both passes, video and audio-only) and `cut.rs`'s copy, since a result made before this fix may be cut later. Check the per-stream tags and chapters too, and keep what playback needs (rotation is applied in the filters; colour tags are set by us). Lite: check what Mediabunny copies from the source, and drop it if it copies any. If the site or README says anything about metadata, give the line to T7.
+
+**Acceptance.** Automated: a unit test on the arguments, and an e2e encode and an e2e cut whose source has a location and a title and whose result has neither, in MP4 and MKV. Manual: none.
+
+### P6-T2: A sound track FFmpeg can't decode doesn't stop the job
+**Depends on:** P6-T1. **Model:** Opus.
+
+**Reproduced:** a clip whose second track is `apple_apac` fails on the GPU and again on the CPU ("Decoding requested, but no decoder found for: apple_apac"), and nothing is saved. `probe.rs` counts every sound track, and `command::audio_input` mixes them all by default. The same clip works with the first track alone. iPhone 16 and newer are reported to record such a track by default; no real clip has been tried.
+
+**Build:**
+- **Engine:** when a mix fails because a track can't be decoded, try again with the tracks that can be, and say so in the job's log. Don't rely on a list of codec names: FFmpeg names this one and still can't decode it. Prefer a rule that holds for any FFmpeg version. It must not count as a hardware failure, so the job stays on the GPU.
+- **If the only track can't be decoded,** save the video without sound and say so on the finished clip, rather than fail.
+- **Lite** (`web/fit.ts`, `web/mix.ts`): skip tracks whose `canDecode()` is false. Same rule.
+- **The count** behind "The 2 sound tracks are mixed into one" matches what was mixed.
+
+**Test clip:** generate a MOV with two AAC tracks, then rename the second track's `mp4a` sample entry to `apac` and its `esds` box to `dapa`. FFprobe 9.0.2 then reads it as `apple_apac`. An older FFmpeg (CI) may name it differently; the test must hold there too.
+
+**Acceptance.** Automated: an e2e encode of that clip that lands with the first track heard, on the encoder it started with; Lite's half through its unit seam. Manual, must-pass only if the owner gets a clip: one iPhone 16 or newer video on default settings compresses with sound. **Blocks:** none.
+
+### P6-T3: A clip that already fits doesn't grow
+**Depends on:** none. **Model:** Opus.
+
+**Reproduced:** an 11.45 MB (10.9 MiB) 1080p60 clip at 20 MB came out at 20.00 MB; a 0.5 MB clip came out at 2.28 MB. The planner fills the limit and never looks at the source's bitrate (`MediaInfo::video_kbps`). The window then says "down from 11 MB" (`Stage.svelte`).
+
+**Build:**
+- **The words:** "down from" only when the result is smaller. Otherwise say the size alone.
+- **The cap:** don't ask for more bitrate than the source justifies. Take the kept part's share of the source, allowing for the codec change (a hard case is HEVC or AV1 to H.264, which needs more bits for the same picture) and headroom for a busy stretch in a trimmed clip. Measure the headroom on real and generated clips and record it in `record.md`; don't guess it. Unknown source bitrate means no cap.
+- **Where:** the two research reports disagree. `first_aim` is the precedent for a rule applied in the engine only, which leaves the plan, the verdict, `mock.ts` and the planner spec alone; capping in `plan.rs` would also change the picture size and the verdict. Start from the engine, and check the size the window promises before compressing isn't then misleading.
+- **A typed bitrate** stays as typed. The strict limit and its retries are unchanged.
+
+**Acceptance.** Automated: unit tests for the cap (no source bitrate, trimmed, codec change); an e2e encode of a clip that fits, no larger than its source plus the measured headroom; a window spec for the words. Manual: none, unless the headroom can't be settled by measurement; then one taste step.
+
+### P6-T4: A crash or a locked file never costs a result or leaves a stray
+**Depends on:** P6-T3. **Model:** Opus.
+
+Two findings from reading the code, **neither reproduced: write the failing test first, and drop the half that can't be made to fail.**
+- **Strays:** a killed process, a panic (`panic = "abort"`) or a power cut leaves `.{stem}.{id}.part.{ext}` beside the user's videos. The next start clears only the scratch folder. Record each partial's path where the next start can find it (a cut makes one too), then delete those files and only those: the recorded path, with Sub20's own name form, never a search of the user's folders.
+- **Locks:** `output::place` renames a finished encode once. If an antivirus or indexer holds the file for a moment, the job fails and `Cleanup` deletes the encode. Give the rename the patience deleting already has (`patiently`), and check `write_atomic` in `settings.rs`, which has the same single try for settings, history, the bench and the watch's memory.
+
+**Acceptance.** Automated: a test that holds the file open for about a second while the result is placed (Windows), and one that starts with a recorded stray and a look-alike it must not touch. Manual: none.
+
+### P6-T5: Failures that aren't the graphics card's, and results cut short
+**Depends on:** P6-T4. **Model:** Opus.
+
+From reading the code, **not reproduced: failing test first.**
+- **No pointless second encode:** a full disk, a folder that can't be written or a source that has gone still sends a GPU job to the CPU before the user hears why. Ask `advice`'s checks before falling back, and before retrying with CPU decoding. This narrows "a hardware failure mid-job falls back to the CPU"; it doesn't overturn it.
+- **Short results:** if FFmpeg stops early on a damaged source and still reports success, the job reports the planned length. Compare what was encoded with the plan. When it is clearly short, keep the original (Replace, and the watch's "Delete them"), and say so. Allow for sources whose stated length is a little wrong.
+
+**Acceptance.** Automated: an e2e test for each, with a truncated source for the second. Manual: none.
+
+### P6-T6: Numbers in: a size typed with a comma, and no NaN on screen
+**Depends on:** P6-T7 (the same session, no shared code). **Model:** Sonnet.
+
+- **A comma:** "9,5" in the dock's size picker does nothing, and in Settings clears the field and adds nothing (`Dock.svelte`, `SettingsSheet.svelte`, both `Number(...)`). One shared parser in `format.ts` that takes a comma or a point and an optional "MB" or "GB". When it can't read the text, keep it in the field and say what is wrong, in words a screen reader gets too.
+- **NaN:** `span` and `remaining` in `format.ts` show `NaN` for a non-finite time and nonsense for a negative one. Make them show zero, as `clock` does. Delete the backlog entry (found in PR #6).
+
+**Acceptance.** Automated: `format.test.ts`, and window specs for both fields. Manual: none.
+
+### P6-T7: The public words are true, and three guides worth finding
+**Depends on:** none. **Model:** Opus.
+
+One session, because both halves edit the same pages. Commit them apart. Nothing is deployed until 0.9.7.
+
+**True first** (README, `site/`, `docs/launch/`, `docs/testing.md`):
+- **Linux is untested** (owner, 2026-12-21: skip the Arch check and say so). Say it wherever Linux is offered for download: the Linux builds pass automated tests, but nobody has tried the installed app on a Linux desktop yet. Short, in the download section, the download page, the README's Install and "What has and has not been tested", and every `[[ARCH]]` marker in `docs/launch/`. The README's older "app launched on Linux" was a development run; keep it only if it can't be read as the installed app.
+- **Signing isn't being set up:** no application has been made (owner, 2026-12-21). The README and the code-signing page say "being set up"; say "not signed", and that signing is planned. The page itself stays, since SignPath asks for one.
+- **The encoder's floor:** `show-hn.md` and the README say about 600 and 691 kbps; the later measurement is about 620 and 712 (`record.md`). The README also leaves out the step to a smaller picture before the CPU.
+- **SVT-AV1:** the write-up says it lands at 60 to 69% on some clips. That was before `undershoot-pct=5`: add what changed (`record.md`, "SVT-AV1 held to its bitrate").
+- **The folder watch** offers AMD's folder too: the README's watch line and `index.astro` leave it out.
+- **Show HN is a fact sheet:** Hacker News's [guidelines](https://news.ycombinator.com/newsguidelines.html) ban generated and AI-edited text. Turn the drafted comment in `show-hn.md` into facts and figures for the owner to write from, and say so at its top.
+- **The calendar** in `docs/launch/README.md` becomes the one in P4-T3's note (one post a week from 26 January 2027).
+- **Backlog 17** (SVT-AV1) is done: delete it.
+
+**Then three guides,** the searches a new site can win. Keep each address. Facts new to a page come from Discord's own pages, read that day, or from `record.md`. No padding.
+
+| Guide | Search | Title | H1 |
+| --- | --- | --- | --- |
+| `hevc` | discord hevc not playing | Discord HEVC (H.265) video not playing: why, and the fix | Discord HEVC video not playing: why, and how to fix it |
+| `file-too-large` | discord file too large, 20 MB limit | Discord file too large? The 20 MB limit and how to fit it | Discord file too large? What the limit is, and how to fit it |
+| `nvidia-instant-replay` | nvidia clip too big for discord | NVIDIA Instant Replay clip too big for Discord? Fix it | NVIDIA Instant Replay clip too big for Discord |
+
+- `file-too-large` gets a short "What changed" (the limit was 10 MB earlier in 2026), for people who still search 8, 10 and 25 MB. Read the date on a Discord page first; the research found two.
+- `nvidia-instant-replay` gets real sizes from `record.md`, called NVIDIA app recordings.
+- Update `guides.ts`, and `checked` only after rereading the guide against the app.
+- **No canonical link and no root page** unless the brief says the owner agreed.
+
+**Acceptance.** Automated: the site builds, `copy-lint` and `check.mjs` as P4-T2 ran them; `grep` finds no "500 MB" for a server, no "being set up", and no `[[ARCH]]`. Manual: none; the owner reads the write-up before 0.9.7 is published, because publishing puts it live.
+
+### P6-T8: 0.9.7, ready for the owner's tag
+**Depends on:** P6-T1, P6-T2, P6-T3, P6-T7. **Model:** Opus.
+
+The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (say plainly that results no longer carry a clip's location, and that older results may), CI, then `release.yml` run by hand on `main`. Check the dry run's files and `latest.json`. Read `docs/testing.md`'s first steps against the build.
+
+**The owner:** reads the write-up, tags `v0.9.7`, publishes the draft. Publishing deploys the site.
+
+**After:** check the live site (100 MB for boosted servers, the Linux line, the write-up answers 200) and that the installed 0.9.6 is offered 0.9.7.
+
+**Acceptance.** Automated: CI and the dry run. Manual: none beyond the owner's tag.
+
+---
+
+## Open questions
+- None.
