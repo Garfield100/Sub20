@@ -39,7 +39,7 @@ Backlog 18 and its new half. Progress on the taskbar icon while jobs run, and on
 ### P7-T3: Paste to add
 **Depends on:** P4-T7. **Model:** Opus.
 
-Ctrl+V adds the video files on the clipboard, through the same path as a drop. Sub20's own result, often what the clipboard holds, is left out with a short notice. The keys sheet, the README's table and `vim()` stay in step.
+Ctrl+V adds the video files on the clipboard, through the same path as a drop. Sub20's own result, often what the clipboard holds, is left out with a short notice. The keys sheet, the table in `docs/using-sub20.md` and `vim()` stay in step.
 
 **Acceptance.** Automated: a core or shell test for the file list, a window spec on the mock. Manual: none.
 
