@@ -528,7 +528,7 @@ SVT-AV1's experimental `gop-constraint-rc=1` reached 98.5% too, but SVT-AV1 warn
 
 How much bitrate a result needs against its source's before more stops helping, for `plan::source_cap`. Same machine, FFmpeg 9.0.2.
 
-**How:** 13 real clips that fit a Discord size, from 2.5 to 12.4 Mbps: eight H.264, three HEVC and two AV1, 720p to 2560×1600, 25 to 60 fps. The first 5 seconds of each (the packets copied, so nothing is lost), encoded with Sub20's default flags at k times that part's own bitrate and at about 41 Mbps (the "fill"), then `libvmaf` against the source on every fifth frame. No sound.
+**How:** 13 real clips that fit a Discord size, from 3.1 to 12.4 Mbps: eight H.264, three HEVC and two AV1, 720p to 2560×1600, 25 to 60 fps. The first 5 seconds of each (the packets copied, so nothing is lost), encoded with Sub20's default flags at k times that part's own bitrate and at about 41 Mbps (the "fill"), then `libvmaf` against the source on every fifth frame. No sound.
 
 **The rule:** the smallest step measured where every clip's mean VMAF is within 2 points of its fill.
 
@@ -561,15 +561,29 @@ How much bitrate a result needs against its source's before more stops helping, 
 
 - The planner's own codec weights (HEVC 1.5, AV1 1.8) times the headroom cover both: 2.25 and 2.7 on `h264_nvenc`, 3.75 and 4.5 on `libx264`. The two AV1 clips needed less, but two are too few to go lower.
 
-**A trimmed clip.** A source's bitrate is its average, and the kept part may be the busy one. The busiest stretch against the file's average, from the packet sizes of the 104 recordings long enough:
+**A trimmed clip.** A source's bitrate is its average, and the kept part may be the busy one. The busiest stretch against the file's average, from the packet sizes of the owner's clips at least one and a half times as long:
 
-| Stretch | Recordings | Median | 90th percentile | Most |
+| Stretch | Clips | Median | 90th percentile | Most |
 | --- | --- | --- | --- | --- |
 | 3 s | 104 | 1.24 | 1.50 | 2.11 |
 | 5 s | 82 | 1.16 | 1.33 | 2.02 |
 | 10 s | 50 | 1.10 | 1.24 | 1.75 |
 
-- **So a trimmed clip gets 1.5 more.** On the one worst recording that still leaves the busiest 3 seconds 1.07 times their own bitrate on NVENC.
+- **So a trimmed clip gets 1.5 more.** On the worst clip that still leaves the busiest 3 seconds 1.07 times their own bitrate on NVENC.
+
+**A floor for nearly still clips.** The clips above run at 3.1 Mbps and more. A slideshow or a screen recording averages far less, with its bits in a few keyframes, and Sub20 writes a keyframe every 2 seconds. The review found that 1.5 or 2.5 times such an average blurs it: a 91 kbps slideshow at 137 kbps on `h264_nvenc` had a worst frame of 61.7, and at 228 kbps on `libx264` 37.9. So the cap never goes under a bitrate set by the picture. Three generated 1080p clips made from the site's screenshots (slides at 30 and 60 fps, 100 kbps; a slow scroll at 60 fps, 265 kbps), whole, every third frame, at the planner's density (kbps per megapixel, weighted for codec and frame rate):
+
+| Density | Lowest mean | Lowest frame | 1080p30 H.264 |
+| --- | --- | --- | --- |
+| 550 (good) | 96.0 | 81.6 | 1140 kbps |
+| 1000 | 96.9 | 89.7 | 2074 kbps |
+| **1400 (sharp)** | 97.0 | 93.6 | 2903 kbps |
+| 2000 | 97.1 | 94.6 | 4147 kbps |
+| The 20 MB plan | 97.3 | 96.8 | 13.5 Mbps |
+
+- Over `libx264`, `h264_nvenc`, `hevc_nvenc` and `av1_nvenc`.
+- **The floor is the planner's "sharp",** so a capped result keeps a sharp verdict. At it every mean is within 0.3 points of the plan's. The files stay small, 0.5 to 2.2 MB, because an easy picture doesn't use what it is given.
+- None of the clips in the tables above has a cap under it.
 
 **Whole jobs through the engine** at 20 MB, on `h264_nvenc` unless named:
 

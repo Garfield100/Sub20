@@ -124,7 +124,7 @@ async fn main() {
             encoder,
             device: report.device(name),
             video_kbps: plan::first_aim(name, planned.video_kbps)
-                .min(plan::source_cap(encoder, &info, false).unwrap_or(u32::MAX)),
+                .min(plan::source_cap(encoder, &info, &planned).unwrap_or(u32::MAX)),
             hardware_decode: opts.hardware_decode,
             pass: Pass::Single,
             tone_map: info.hdr.is_some() && report.tone_map,

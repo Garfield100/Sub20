@@ -506,7 +506,7 @@ impl Engine {
             } else {
                 plan::first_aim(encoder.name, video_kbps)
             };
-            match plan::source_cap(encoder, &info, planned.trimmed) {
+            match plan::source_cap(encoder, &info, &planned) {
                 Some(cap) if cap < aimed => {
                     self.log(
                         id,

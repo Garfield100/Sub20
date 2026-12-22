@@ -164,7 +164,8 @@ async fn a_clip_that_already_fits_is_not_blown_up_to_the_limit() {
     // The headroom is on the video; the encoder's drift gets a tenth.
     let most = source.size_bytes as f64 * 2.5 * 1.1;
     assert!((result.size_bytes as f64) < most, "{} bytes from {}", result.size_bytes, source.size_bytes);
-    assert_eq!(result.video_kbps, plan::source_cap(encoders::find("libx264").unwrap(), &source, false).unwrap());
+    let planned = plan::plan(&source, None, &options("libx264")).unwrap();
+    assert_eq!(result.video_kbps, plan::source_cap(encoders::find("libx264").unwrap(), &source, &planned).unwrap());
 
     // A typed bitrate stays as typed.
     let typed = EncodeOptions { video_kbps: Some(f64::from(result.video_kbps) * 2.0), ..options("libx264") };

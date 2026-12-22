@@ -24,7 +24,9 @@ pub const SIZE_RETRIES: u32 = 2;
 /// Short-side heights the automatic resolution steps through.
 const LADDER: [u32; 7] = [2160, 1440, 1080, 720, 480, 360, 240];
 
-/// Weighted kbps per megapixel (see `density`) that looks good.
+/// Weighted kbps per megapixel (see `density`) that looks sharp.
+const DENSITY_SHARP: f64 = 1400.0;
+/// The same, that looks good.
 const DENSITY_OK: f64 = 550.0;
 /// Under this the picture looks rough.
 const DENSITY_FLOOR: f64 = 220.0;
@@ -214,7 +216,7 @@ fn rate(codec: Codec, video_kbps: f64, width: u32, height: u32, fps: f64, scaled
         return Quality::Good;
     }
     let density = density(codec, video_kbps, width, height, fps);
-    let by_bits = if density >= 1400.0 {
+    let by_bits = if density >= DENSITY_SHARP {
         Quality::Sharp
     } else if density >= DENSITY_OK {
         Quality::Good
@@ -464,7 +466,13 @@ const TRIM_HEADROOM: f64 = 1.5;
 /// more for the same picture; a newer one gets no less. `None` when the
 /// source's bitrate is unknown, or its codec isn't one measured. Like
 /// `first_aim` it is the engine's, not the plan's.
-pub fn source_cap(encoder: Encoder, info: &MediaInfo, trimmed: bool) -> Option<u32> {
+///
+/// Never under the bitrate that looks sharp at the plan's picture. A nearly
+/// still source (slides, a screen recording) averages next to nothing with
+/// its bits in a few keyframes, and results have a keyframe every 2 seconds:
+/// a multiple of that average blurred them. So a capped result keeps a sharp
+/// verdict too.
+pub fn source_cap(encoder: Encoder, info: &MediaInfo, plan: &Plan) -> Option<u32> {
     let kbps = info.video_kbps.filter(|k| *k > 0.0)?;
     let source = match info.video_codec.as_deref()? {
         "h264" => Codec::H264,
@@ -473,8 +481,10 @@ pub fn source_cap(encoder: Encoder, info: &MediaInfo, trimmed: bool) -> Option<u
         _ => return None,
     };
     let change = (efficiency(source) / efficiency(encoder.codec)).max(1.0);
-    let trim = if trimmed { TRIM_HEADROOM } else { 1.0 };
-    Some((kbps * change * source_headroom(encoder.name) * trim).ceil() as u32)
+    let trim = if plan.trimmed { TRIM_HEADROOM } else { 1.0 };
+    let fps = plan.fps_cap.or(info.fps).unwrap_or(30.0);
+    let sharp = DENSITY_SHARP / density(encoder.codec, 1.0, plan.width, plan.height, fps);
+    Some((kbps * change * source_headroom(encoder.name) * trim).max(sharp).ceil() as u32)
 }
 
 /// The smallest picture a hardware encoder steps down to when it can't get
@@ -817,7 +827,9 @@ mod tests {
     fn the_source_caps_the_bitrate() {
         let cap = |encoder: &str, codec: &str, kbps: Option<f64>, trimmed: bool| {
             let info = MediaInfo { video_codec: Some(codec.into()), video_kbps: kbps, ..source(1920, 1080, 20.0) };
-            source_cap(crate::encoders::find(encoder).unwrap(), &info, trimmed)
+            let trim = trimmed.then_some(Trim { start: 2.0, end: 12.0 });
+            let options = EncodeOptions { target_mb: 100.0, ..Default::default() };
+            source_cap(crate::encoders::find(encoder).unwrap(), &info, &plan(&info, trim, &options).unwrap())
         };
         // The same codec: the encoder's headroom alone.
         assert_eq!(cap("h264_nvenc", "h264", Some(4000.0), false), Some(6000));
@@ -828,6 +840,11 @@ mod tests {
         assert_eq!(cap("h264_nvenc", "hevc", Some(4000.0), false), Some(9000));
         assert_eq!(cap("h264_nvenc", "av1", Some(4000.0), false), Some(10_800));
         assert_eq!(cap("av1_nvenc", "h264", Some(4000.0), false), Some(6000));
+        // A nearly still source keeps what looks sharp, never a multiple of almost nothing.
+        let still = cap("h264_nvenc", "h264", Some(100.0), false).unwrap();
+        assert_eq!(still, 2904);
+        assert_eq!(rate(Codec::H264, f64::from(still), 1920, 1080, 30.0, false), Quality::Sharp);
+        assert_eq!(cap("hevc_nvenc", "h264", Some(100.0), false), Some(1936));
         // Nothing to go by: no cap.
         assert_eq!(cap("h264_nvenc", "h264", None, false), None);
         assert_eq!(cap("h264_nvenc", "prores", Some(4000.0), false), None);

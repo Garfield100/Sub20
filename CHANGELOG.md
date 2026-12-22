@@ -27,10 +27,11 @@ What changed in each release. The format follows
   filmed, its title, its track names and its chapters. Results made with
   earlier versions may still say where a clip was filmed; compressing it
   again, or cutting the result, removes it. Sub20 Lite had the same fault.
-- A clip already smaller than the size you pick is no longer blown up to
-  fill it: Sub20 uses only as much as the clip needs to look the same. It
-  can still come out somewhat larger than it went in, mostly from HEVC or
-  AV1 to H.264. The desktop app only, not Sub20 Lite.
+- A clip already smaller than the size you pick isn't padded out to fill
+  it when it doesn't need the room. It can still come out larger than it
+  went in, about twice as large or more on some encoders or from HEVC or
+  AV1 to H.264, which need more for the same picture. The desktop app only,
+  not Sub20 Lite.
 - A result that isn't smaller than its source no longer says "down from".
 
 ## [0.9.6] - 2026-11-22
