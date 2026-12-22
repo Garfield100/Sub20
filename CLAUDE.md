@@ -172,7 +172,7 @@ Adding a capability touches, in order: a core function with a test → a command
 
 **Stream mapping** is `0:V:0` (skips cover art), the sound, `-sn -dn`. Opus in MP4 becomes AAC. HEVC in MP4 gets `-tag:v hvc1`.
 
-**No metadata from the source** (`command::NO_METADATA`, P6-T1): every encode and cut passes `-map_metadata -1 -map_chapters -1`, so a result has none of its source's tags (a location, a title, track names, a timecode) or chapters. FFmpeg copies them by default, and results up to 0.9.6 have them. `cut.rs` drops them too, since such a result can be cut later.
+**No metadata from the source** (`command::NO_METADATA`, P6-T1): every encode and cut passes `-map_metadata -1 -map_chapters -1`, so a result has none of its source's tags (a location, a title, track names, a timecode) or chapters. FFmpeg copies them by default, and results up to 0.9.6 have them. `cut.rs` drops them too, as a precaution: only results made since Sub20 was opened can be cut, and those have none.
 
 **Several audio tracks are mixed** (`EncodeOptions::mix_audio`, on by default), because OBS and the NVIDIA app can record the microphone on a track of its own and keeping only the first lost it. `command::audio_input` makes each track stereo (`aformat`; a mono mic lands in the middle), sums them with `amix normalize=0` (the default divides each input by the track count, so the game came out quieter), and puts `alimiter` after it for the peaks the sum pushes over. One track, or mixing off, maps the first alone. `MediaInfo::audio_tracks` counts them; the other audio facts describe the first. The e2e test makes a silent "game" track and a tone "mic" track and checks the mic is heard at full volume.
 
