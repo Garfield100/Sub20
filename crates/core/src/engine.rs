@@ -494,13 +494,27 @@ impl Engine {
                 },
             );
         }
-        // A first try aims under the plan where the encoder is known to overshoot a size target.
-        // Two passes were never measured against the aim, so they keep the plan.
+        // For a size target, a first try aims under the plan where the encoder is known to
+        // overshoot, and never over what the source justifies. Two passes were never measured
+        // against the aim, so they keep the plan.
         let aim = |encoder: Encoder, video_kbps: u32| {
-            if planned.target_bytes.is_some() && !command::uses_two_passes(encoder, &spec.options) {
-                plan::first_aim(encoder.name, video_kbps)
-            } else {
+            if planned.target_bytes.is_none() {
+                return video_kbps;
+            }
+            let aimed = if command::uses_two_passes(encoder, &spec.options) {
                 video_kbps
+            } else {
+                plan::first_aim(encoder.name, video_kbps)
+            };
+            match plan::source_cap(encoder, &info, planned.trimmed) {
+                Some(cap) if cap < aimed => {
+                    self.log(
+                        id,
+                        format!("The source needs no more than {cap} kbps here, so it doesn't fill the size."),
+                    );
+                    cap
+                }
+                _ => aimed,
             }
         };
         // Only automatic resolution steps down, never under its smallest: Original and a

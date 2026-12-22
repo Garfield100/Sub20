@@ -54,7 +54,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 
 **Acceptance.** Automated: an e2e encode of that clip that lands with the first track heard, on the encoder it started with; Lite's half through its unit seam. Manual, must-pass only if the owner gets a clip: one iPhone 16 or newer video on default settings compresses with sound. **Blocks:** none.
 
-### P6-T3: A clip that already fits doesn't grow
+### P6-T3: A clip that already fits doesn't grow [done 2026-12-21]
 **Depends on:** none. **Model:** Opus.
 
 **Reproduced:** an 11.45 MB (10.9 MiB) 1080p60 clip at 20 MB came out at 20.00 MB; a 0.5 MB clip came out at 2.28 MB. The planner fills the limit and never looks at the source's bitrate (`MediaInfo::video_kbps`). The window then says "down from 11 MB" (`Stage.svelte`).
@@ -66,6 +66,13 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 - **A typed bitrate** stays as typed. The strict limit and its retries are unchanged.
 
 **Acceptance.** Automated: unit tests for the cap (no source bitrate, trimmed, codec change); an e2e encode of a clip that fits, no larger than its source plus the measured headroom; a window spec for the words. Manual: none, unless the headroom can't be settled by measurement; then one taste step.
+
+**Built:** 2026-12-21.
+- **Words:** `downFrom` in `Stage.svelte` says "down from" only when the result shows as smaller, in the chip and to a screen reader.
+- **Cap:** `plan::source_cap`, applied in the engine's `aim` beside `first_aim`, so every start from the plan gets it, two-pass Max included. The plan, the verdict and `mock.ts` are unchanged. It is the source's bitrate times the encoder's headroom (1.5 on NVENC, 2.5 elsewhere), times the planner's codec weight when going to an older codec, times 1.5 when trimmed. All measured with VMAF on real clips (`record.md`, "A clip that already fits"). A codec other than H.264, HEVC or AV1 gets no cap, like an unknown bitrate.
+- **It bounds growth; it doesn't end it.** The same codec may come out about 1.5 times larger on NVENC and 2.5 on the CPU, and HEVC or AV1 to H.264 more. A 10.9 MB HEVC clip still comes out at 19.8 MB at the 20 MB size, because H.264 needs that for the same picture.
+- **The window promises no size** before compressing, but its plan row names the planned bitrate, which is too high where the cap binds ("18.8 Mbps" for a clip encoded at 6.8). Fixing that changes what the plan says, so it is left for the owner.
+- **Not in Lite,** which still fills the limit.
 
 ### P6-T4: A crash or a locked file never costs a result or leaves a stray
 **Depends on:** P6-T3. **Model:** Opus.

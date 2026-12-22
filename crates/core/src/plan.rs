@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::encoders::Codec;
+use crate::encoders::{Codec, Encoder};
 use crate::error::{Error, Result};
 use crate::job::{AudioChoice, Container, EncodeOptions, Trim};
 use crate::probe::MediaInfo;
@@ -118,15 +118,20 @@ fn even(value: f64) -> u32 {
     (((value / 2.0).floor() as u32) * 2).max(2)
 }
 
+/// How much more a codec does with the same bits than H.264.
+fn efficiency(codec: Codec) -> f64 {
+    match codec {
+        Codec::H264 => 1.0,
+        Codec::Hevc => 1.5,
+        Codec::Av1 => 1.8,
+    }
+}
+
 /// kbps per megapixel, weighted the way the eye sees it: newer codecs do
 /// more with the same bits, and higher frame rates need more. The resolution
 /// choice and the quality verdict both use this, so they cannot disagree.
 fn density(codec: Codec, video_kbps: f64, width: u32, height: u32, fps: f64) -> f64 {
-    let efficiency = match codec {
-        Codec::H264 => 1.0,
-        Codec::Hevc => 1.5,
-        Codec::Av1 => 1.8,
-    };
+    let efficiency = efficiency(codec);
     let motion = (fps / 30.0).clamp(0.8, 2.0).sqrt();
     let megapixels = f64::from(width) * f64::from(height) / 1_000_000.0;
     video_kbps * efficiency / (megapixels * motion)
@@ -435,6 +440,41 @@ pub fn first_aim_margin(encoder: &str) -> f64 {
 /// The video bitrate an encoder's first try aims at, for a size target.
 pub fn first_aim(encoder: &str, video_kbps: u32) -> u32 {
     (f64::from(video_kbps) * (1.0 - first_aim_margin(encoder))).round().max(1.0) as u32
+}
+
+/// How many times the source's bitrate an encoder needs in the same codec
+/// for a picture within 2 VMAF points of the one that fills the limit, on
+/// the worst clip measured (`record.md`, "A clip that already fits"). The
+/// CPU encoders at Sub20's default effort need more than NVENC.
+// shortcut: measured on NVENC and the CPU encoders of one machine; Quick Sync, AMF, Media Foundation and VAAPI get the larger figure until they are measured.
+fn source_headroom(encoder: &str) -> f64 {
+    match encoder {
+        "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" => 1.5,
+        _ => 2.5,
+    }
+}
+
+/// More headroom for a trimmed clip: the source's bitrate is its average, and
+/// the busiest 3 seconds ran at up to 1.5 times it in nine of ten recordings.
+const TRIM_HEADROOM: f64 = 1.5;
+
+/// The most video bitrate the source justifies, for a size target: above it
+/// the file grows and the picture doesn't gain, so a clip that already fits
+/// isn't blown up to fill the limit. An older codec than the source's needs
+/// more for the same picture; a newer one gets no less. `None` when the
+/// source's bitrate is unknown, or its codec isn't one measured. Like
+/// `first_aim` it is the engine's, not the plan's.
+pub fn source_cap(encoder: Encoder, info: &MediaInfo, trimmed: bool) -> Option<u32> {
+    let kbps = info.video_kbps.filter(|k| *k > 0.0)?;
+    let source = match info.video_codec.as_deref()? {
+        "h264" => Codec::H264,
+        "hevc" => Codec::Hevc,
+        "av1" => Codec::Av1,
+        _ => return None,
+    };
+    let change = (efficiency(source) / efficiency(encoder.codec)).max(1.0);
+    let trim = if trimmed { TRIM_HEADROOM } else { 1.0 };
+    Some((kbps * change * source_headroom(encoder.name) * trim).ceil() as u32)
 }
 
 /// The smallest picture a hardware encoder steps down to when it can't get
@@ -771,6 +811,26 @@ mod tests {
         assert_eq!(plan(&info, None, &options).unwrap().fps_cap, Some(30.0));
         info.fps = Some(24.0);
         assert_eq!(plan(&info, None, &options).unwrap().fps_cap, None);
+    }
+
+    #[test]
+    fn the_source_caps_the_bitrate() {
+        let cap = |encoder: &str, codec: &str, kbps: Option<f64>, trimmed: bool| {
+            let info = MediaInfo { video_codec: Some(codec.into()), video_kbps: kbps, ..source(1920, 1080, 20.0) };
+            source_cap(crate::encoders::find(encoder).unwrap(), &info, trimmed)
+        };
+        // The same codec: the encoder's headroom alone.
+        assert_eq!(cap("h264_nvenc", "h264", Some(4000.0), false), Some(6000));
+        assert_eq!(cap("libx264", "h264", Some(4000.0), false), Some(10_000));
+        // A trimmed clip may be the busy part.
+        assert_eq!(cap("h264_nvenc", "h264", Some(4000.0), true), Some(9000));
+        // An older codec needs more for the same picture; a newer one gets no less.
+        assert_eq!(cap("h264_nvenc", "hevc", Some(4000.0), false), Some(9000));
+        assert_eq!(cap("h264_nvenc", "av1", Some(4000.0), false), Some(10_800));
+        assert_eq!(cap("av1_nvenc", "h264", Some(4000.0), false), Some(6000));
+        // Nothing to go by: no cap.
+        assert_eq!(cap("h264_nvenc", "h264", None, false), None);
+        assert_eq!(cap("h264_nvenc", "prores", Some(4000.0), false), None);
     }
 
     #[test]

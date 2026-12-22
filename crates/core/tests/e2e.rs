@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sub20_core::encoders::Codec;
+use sub20_core::encoders::{self, Codec};
 use sub20_core::ffmpeg::{self, Tools};
 use sub20_core::job::{AudioChoice, Container, Effort, EncodeOptions, JobEvent, JobSpec, Origin, Trim};
 use sub20_core::settings::{Existing, Originals};
 use sub20_core::watch::{Arrival, Watcher};
-use sub20_core::{probe, thumbs, Engine};
+use sub20_core::{plan, probe, thumbs, Engine};
 
 const MB: u64 = 1024 * 1024;
 
@@ -137,6 +137,39 @@ async fn fits_the_target_and_reports_progress() {
     assert!(events.iter().any(|e| matches!(e, JobEvent::Started { encoder, .. } if encoder == "libx264")));
     assert_eq!(b.engine.history().list().len(), 1);
     no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_that_already_fits_is_not_blown_up_to_the_limit() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("small.mp4");
+    // Noise takes any bitrate it is given, so without the cap the result fills the limit.
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=6,noise=alls=20:allf=t"])
+        .args(["-c:v", "libx264", "-preset", "veryfast", "-b:v", "1500k", "-maxrate", "1500k", "-bufsize", "1500k"])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&input);
+    let made = ffmpeg::run(&mut cmd, Duration::from_secs(300)).await.unwrap();
+    assert!(made.ok, "could not make the test video: {}", made.stderr);
+    let source = probe::probe(&b.tools, &input).await.unwrap();
+    let limit = source.size_bytes * 8;
+    let options = |encoder: &str| EncodeOptions {
+        target_mb: limit as f64 / MB as f64,
+        encoder: Some(encoder.into()),
+        ..EncodeOptions::default()
+    };
+
+    let (_, done) = b.engine.submit_and_wait(spec(&input, options("libx264")));
+    let result = done.await.unwrap().expect("the job should succeed");
+    // The headroom is on the video; the encoder's drift gets a tenth.
+    let most = source.size_bytes as f64 * 2.5 * 1.1;
+    assert!((result.size_bytes as f64) < most, "{} bytes from {}", result.size_bytes, source.size_bytes);
+    assert_eq!(result.video_kbps, plan::source_cap(encoders::find("libx264").unwrap(), &source, false).unwrap());
+
+    // A typed bitrate stays as typed.
+    let typed = EncodeOptions { video_kbps: Some(f64::from(result.video_kbps) * 2.0), ..options("libx264") };
+    let (_, done) = b.engine.submit_and_wait(spec(&input, typed));
+    assert_eq!(done.await.unwrap().expect("the job should succeed").video_kbps, result.video_kbps * 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

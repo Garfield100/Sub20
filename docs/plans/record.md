@@ -524,6 +524,66 @@ SVT-AV1's experimental `gop-constraint-rc=1` reached 98.5% too, but SVT-AV1 warn
 | `calm.mp4` | 20 | 1920×1080 | 97.2 | 97.3 | 97.3 |
 | `calm.mp4` | 50 | 1920×1080 | 97.8 | 97.6 | 97.7 |
 
+### A clip that already fits (P6-T3, Windows 11, 21 December 2026)
+
+How much bitrate a result needs against its source's before more stops helping, for `plan::source_cap`. Same machine, FFmpeg 9.0.2.
+
+**How:** 13 real clips that fit a Discord size, from 2.5 to 12.4 Mbps: eight H.264, three HEVC and two AV1, 720p to 2560×1600, 25 to 60 fps. The first 5 seconds of each (the packets copied, so nothing is lost), encoded with Sub20's default flags at k times that part's own bitrate and at about 41 Mbps (the "fill"), then `libvmaf` against the source on every fifth frame. No sound.
+
+**The rule:** the smallest step measured where every clip's mean VMAF is within 2 points of its fill.
+
+**The same codec, or a newer one.** The hardest clip each time is a 5.1 Mbps 1440p60 one:
+
+| Encoder | k | Worst clip's mean (5th percentile) | Its fill |
+| --- | --- | --- | --- |
+| `h264_nvenc` | 1 | 92.9 (86.2) | 99.6 |
+| `h264_nvenc` | 1.25 | 96.7 (88.4) | 99.6 |
+| `h264_nvenc` | **1.5** | 98.1 (93.2) | 99.6 |
+| `hevc_nvenc` | **1.5** | 98.3 (94.3) | 99.6 |
+| `av1_nvenc` | **1.5** | 97.7 (93.6) | 99.6 |
+| `libx264` | 1.5 | 93.4 (88.8) | 99.6 |
+| `libx264` | 2 | 96.5 (92.4) | 99.6 |
+| `libx264` | **2.5** | 97.9 (94.1) | 99.6 |
+| `libx265` | **2.5** | 98.1 (93.3) | 99.4 |
+| `libsvtav1` | **2.5** | 97.3 (92.3) | 99.1 |
+
+- The NVENC rows ran every H.264 clip, and HEVC and AV1 on NVENC all 13. The CPU encoders at 2 and 2.5 ran the two hardest H.264 clips only.
+- **So the headroom is 1.5 on NVENC and 2.5 on the CPU encoders.** Unmeasured hardware encoders get 2.5.
+
+**To H.264 from a newer codec,** the worst clip of three HEVC (a 4.8 Mbps 1080p60 one) and of two AV1:
+
+| Source | Encoder | k 1.5 | 2.25 | 3 | Fill |
+| --- | --- | --- | --- | --- | --- |
+| HEVC | `h264_nvenc` | 97.1 | 99.1 | 99.5 | 99.8 |
+| HEVC | `libx264` | 93.5 | 97.7 | 99.0 | 99.8 |
+| AV1 | `h264_nvenc` | 98.0 | 98.1 | 98.2 | 98.2 |
+| AV1 | `libx264` | 97.9 | 98.2 | 98.4 | 98.5 |
+
+- The planner's own codec weights (HEVC 1.5, AV1 1.8) times the headroom cover both: 2.25 and 2.7 on `h264_nvenc`, 3.75 and 4.5 on `libx264`. The two AV1 clips needed less, but two are too few to go lower.
+
+**A trimmed clip.** A source's bitrate is its average, and the kept part may be the busy one. The busiest stretch against the file's average, from the packet sizes of the 104 recordings long enough:
+
+| Stretch | Recordings | Median | 90th percentile | Most |
+| --- | --- | --- | --- | --- |
+| 3 s | 104 | 1.24 | 1.50 | 2.11 |
+| 5 s | 82 | 1.16 | 1.33 | 2.02 |
+| 10 s | 50 | 1.10 | 1.24 | 1.75 |
+
+- **So a trimmed clip gets 1.5 more.** On the one worst recording that still leaves the busiest 3 seconds 1.07 times their own bitrate on NVENC.
+
+**Whole jobs through the engine** at 20 MB, on `h264_nvenc` unless named:
+
+| Source | Planned | Tried at | Result |
+| --- | --- | --- | --- |
+| H.264, 4.9 MB, 9 s | 18.8 Mbps | 6.8 Mbps | 6.8 MB |
+| The same, `libx264` | 18.8 Mbps | 11.4 Mbps | 11.2 MB |
+| HEVC, 4.8 MB, 13 s | 12.5 Mbps | 6.6 Mbps | 5.8 MB |
+| HEVC, 1.4 MB, 4 s | 36.8 Mbps | 5.6 Mbps | 1.35 MB |
+| HEVC, 10.9 MB, 21 s | 7.5 Mbps | 7.5 Mbps | 19.8 MB |
+
+- **The last one still grows, and should:** 20 MB is 1.8 times its bitrate, under the 2.25 H.264 needs to match HEVC.
+- **Not measured:** other efforts, a picture scaled down (it needs less; the cap ignores that), and by eye.
+
 ## Releases and CI
 
 - **CI** runs fmt, clippy with warnings as errors, the tests with FFmpeg
