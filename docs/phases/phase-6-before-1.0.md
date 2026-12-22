@@ -6,7 +6,7 @@
 The faults the December research found are fixed, the public words are true, and 0.9.7 is out before anyone new is asked to try Sub20. Serves priorities 2 and 3.
 
 ## In scope
-The eight tasks below. T1, T2 and T3 hold 0.9.7. T4 to T6 go into it if they have landed, and otherwise into 1.0.
+The nine tasks below. T1, T2 and T3 hold 0.9.7. T4 to T6 go into it if they have landed, and otherwise into 1.0. T9 is for 1.0.
 
 ## Out of scope
 New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
@@ -18,7 +18,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 **Order:**
 - **Wave 1:** T1, T3 and T7, one session each.
 - **Wave 2, as each session frees up:** T2 after T1 (both change `command.rs`), T4 after T3 (both change `engine.rs`), T6 after T7.
-- **Wave 3:** T5 after T4. T8 once T1, T2, T3 and T7 have landed.
+- **Wave 3:** T5 after T4. T8 once T1 (with its diagnostics follow-up), T2, T3 and T7 have landed. T9 after T5, and never on `main` before T8 has named the commit to tag.
 - **Shared files:** T2 and T3 both touch `engine.rs`; whichever lands second rebases. Only T7 edits the README and the site.
 - **Check budget:** about 3 of 30 minutes (T2's phone clip, if anyone has one).
 - **Source:** the research of 2026-12-21. "Reproduced" means the Main Agent ran it through the `compress` example that day, FFmpeg 9.0.2, on generated clips.
@@ -156,6 +156,22 @@ The way 0.9.6 went out. The version, `CHANGELOG.md` for people who use the app (
 **After:** check the live site (100 MB for boosted servers, the Linux line, the write-up answers 200) and that the installed 0.9.6 is offered 0.9.7.
 
 **Acceptance.** Automated: CI and the dry run. Manual: none beyond the owner's tag.
+
+### P6-T9: The bitrate shown is the bitrate used
+**Depends on:** P6-T3, P6-T5, P6-T8. **Model:** Opus.
+
+Added on 2026-12-21 (owner: for 1.0, not holding 0.9.7). P6-T3 caps the bitrate in the engine (`plan::source_cap`), so the plan row (`Stage.svelte`, both places) can name a figure the encode won't use: "18.8 Mbps" for a clip encoded at 6.8.
+
+**Build:**
+- **The number shown before compressing is the capped one.** The cap depends on the encoder (1.5 times on NVENC, 2.5 elsewhere), so the plan has to be told which encoder will run: `options.encoder`, or the one `Report::best` picks. If the job later falls back to the CPU, the shown number may differ from the encode's; that is accepted.
+- **One home for the rule.** The window doesn't work the cap out for itself, and the engine doesn't apply it twice.
+- **Everything else in the plan stays:** picture size, sound, verdict and notes. The cap never goes under the sharp rate, so a capped plan keeps a sharp verdict; a test holds that. A typed bitrate isn't capped. `first_aim` stays out of the shown number: it is a margin, not the plan.
+- **`expected_bytes`** follows the shown bitrate if anything shows or uses it; check who reads it.
+- **`mock.ts`** copies the rule, and `e2e/planner.spec.mts` compares capped clips too.
+- **Lite** still fills the limit. If the cap in the plan reaches it with no separate rule, take it, and delete its backlog entry; otherwise leave that entry.
+- Correct CLAUDE.md's Engine decisions and P6-T3's comments, which say the cap is the engine's and not the plan's.
+
+**Acceptance.** Automated: a unit test that the plan's bitrate equals the engine's starting bitrate before `first_aim`, for capped, uncapped, trimmed and typed cases; the planner spec; a window spec for the plan row. Manual: none.
 
 ---
 

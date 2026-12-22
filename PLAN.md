@@ -56,6 +56,8 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-21: **Phase 6 planned, ahead of 1.0** (owner): three faults reproduced in the engine (a clip's location kept in the result, an undecodable second sound track failing the job, a clip that fits growing to fill the limit), three found by reading, the public words, and 0.9.7. **Phase 7 planned, after 1.0**: five small tasks, with a four-rule test for features in its file. No feature goes in before 1.0.
 - 2026-12-21: **One post a week from 26 January 2027**, in place of the 17-day calendar (owner): the owner has two 15-minute sittings a week. Any Hacker News text is written by the owner, never drafted: the site bans generated text.
 - 2026-12-21: **A root page and canonical links** (owner): `Y4dd/y4dd.github.io` is a repository of its own, holding a small page and a `robots.txt` that names `/Sub20/sitemap-0.xml`, because Search Console had not fetched the sitemap for weeks and Google showed the site as "GitHub Pages documentation". Every page of the site also names itself as canonical (P6-T7), which reverses "no canonical until there is a domain". The page says Linux is untested: change it when that changes.
+- 2026-12-21: **The plan row shows the bitrate the encode uses** (owner), as P6-T9, for 1.0 and not 0.9.7: P6-T3's cap made the shown number too high for clips that already fit. It is Phase 6's ninth task, one over the usual eight.
+- 2026-12-21: **0.9.7 also waits for Copy diagnostics to leave out the source's metadata** (P6-T1's follow-up): FFmpeg's log can hold a clip's location, and the beta asks people to paste it in public.
 
 ---
 

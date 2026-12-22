@@ -299,7 +299,7 @@ A counter reverses CLAUDE.md's "No analytics, cookies or third-party requests" f
 - **Manual:** none.
 
 ### P4-T7: Release 1.0.0, and its sitting
-**Depends on:** P3-T7, P6-T8. **Model:** Opus. **Planned for 12 January 2027.**
+**Depends on:** P3-T7, P6-T8, P6-T9. **Model:** Opus. **Planned for 12 January 2027.**
 
 Plan 5's 5.6, the way plan 2 released 0.9.0. Phase 4's Depends on holds: no open crash, over-limit or lost-file bug.
 
