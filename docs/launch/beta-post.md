@@ -6,7 +6,7 @@ It asks for five minutes, not a week. Change anything that doesn't sound like yo
 
 ## 1. The two people who already used it
 
-> Hey, I put out a new version of Sub20. Could you compress one clip with it and tell me two things: does the result look right, and which graphics card do you have? Then in Settings, at the very bottom, press "Copy diagnostics" and paste that to me. Should take five minutes.
+> Hey, I put out a new version of Sub20. Could you compress one clip with it and tell me two things: does the result look right, and which graphics card do you have? Then in Settings, at the very bottom, press "Copy diagnostics" and paste that to me. It shows the video's file name and folder, so pick a clip where that's fine. Should take five minutes.
 > https://github.com/Y4dd/Sub20/releases/latest
 
 ## 2. A Discord server you're in
@@ -19,7 +19,7 @@ Read the server's rules first. If self-promotion has a channel, use it; if you a
 >
 > 1. Download it: https://github.com/Y4dd/Sub20/releases/latest (the table at the top says which file)
 > 2. Compress one clip and check that it looks right.
-> 3. In Settings, at the very bottom, press "Copy diagnostics" and send me that with a yes or no.
+> 3. In Settings, at the very bottom, press "Copy diagnostics" and send me that with a yes or no. It includes the video's file name and folder, so have a look before you paste it in public.
 >
 > Windows will warn you because it isn't code-signed: More info, then Run anyway. There's a Linux version too, but nobody has tested it yet, so tell me if it even opens.
 
@@ -35,7 +35,7 @@ Strangers have already picked up issues here and had their changes merged, so th
 >
 > **What to do:** compress one clip with H.264. Check that it looks right. In Settings, press "Copy diagnostics" at the very bottom.
 >
-> **Done when:** you've posted the diagnostics (your home folder is already hidden in them), whether it said "Compressing on the Intel GPU", "AMD GPU" or "CPU" while it ran, and whether the picture was right. A failure is just as useful as a success.
+> **Done when:** you've posted the diagnostics (your home folder is hidden in them, but the video's file name and folder aren't), whether it said "Compressing on the Intel GPU", "AMD GPU" or "CPU" while it ran, and whether the picture was right. A failure is just as useful as a success.
 
 ## When someone answers
 
