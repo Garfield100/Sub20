@@ -8,6 +8,10 @@ What changed in each release. The format follows
 
 ### Added
 
+- Optional constant-quality first encoding on desktop and Lite. Enable it in
+  Options and choose a CQ/CRF value from 0 to 51; an over-limit result falls
+  back to normal size fitting with its full retry budget. It is off by default,
+  and the chosen slider value is kept while it is off.
 - Tests for formatting, parsing and rounding the times shown next to clips.
 
 ### Changed

@@ -8,6 +8,11 @@ use crate::encoders::Codec;
 
 pub type JobId = String;
 
+/// Largest value accepted for the shared constant-quality scale.
+pub const MAX_CQ: u32 = 51;
+/// Slider value used when a profile has no saved constant-quality value.
+pub const DEFAULT_CQ: u32 = 20;
+
 /// Keep only the part of the video between `start` and `end` (seconds).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Trim {
@@ -32,7 +37,8 @@ pub enum Container {
 }
 
 /// Speed against quality. `P1` is fastest, `P7` slowest; `Max` adds a second
-/// pass on CPU encoders and uses the slowest preset everywhere.
+/// pass on CPU encoders in the normal size-targeted path and uses the slowest
+/// preset everywhere. An optional CQ first attempt is always single-pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
@@ -83,6 +89,15 @@ pub struct EncodeOptions {
     pub target_mb: f64,
     /// When set, encode the video at this bitrate and ignore `target_mb`.
     pub video_kbps: Option<f64>,
+    /// Try this constant-quality value first when a size target is set.
+    /// Lower values mean higher quality, on a shared 0–51 scale. An over-limit
+    /// result falls back to the normal bitrate planner. `None` keeps the
+    /// original size-targeted behavior; fixed-bitrate and audio-only jobs
+    /// ignore this setting.
+    pub cq: Option<u32>,
+    /// Slider value retained while `cq` is `None`, so switching the attempt
+    /// off does not forget the chosen quality. The engine reads `cq`, not this.
+    pub cq_value: u32,
     pub codec: Codec,
     /// A specific FFmpeg encoder. `None` picks the best one that works.
     pub encoder: Option<String>,
@@ -120,6 +135,8 @@ impl Default for EncodeOptions {
         EncodeOptions {
             target_mb: crate::settings::DEFAULT_TARGET_MB,
             video_kbps: None,
+            cq: None,
+            cq_value: DEFAULT_CQ,
             codec: Codec::H264,
             encoder: None,
             // AAC: the default container is MP4, where Opus would be swapped out anyway.
@@ -358,6 +375,8 @@ mod tests {
         assert_eq!((old.codec, old.effort, old.target_mb), (Codec::Hevc, Effort::P5, 50.0));
         assert!(old.mix_audio, "a profile from before mixing gets it on");
         assert_eq!(old.audio, EncodeOptions::default().audio);
+        assert_eq!(old.cq, None, "an old profile keeps the original size-targeted behavior");
+        assert_eq!(old.cq_value, DEFAULT_CQ, "an old profile gets the slider default");
     }
 
     #[test]

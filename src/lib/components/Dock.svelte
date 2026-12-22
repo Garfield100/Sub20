@@ -2,6 +2,7 @@
   // The bottom bar: one size, one sentence of options, one action.
   import { app } from "../app.svelte";
   import { discordTier, plain, sizeName, sizeParts, plural, CODEC_LABEL } from "../format";
+  import { cqAttempt } from "../cq";
   import Icon from "./Icon.svelte";
 
   let picking = $state(false);
@@ -61,6 +62,7 @@
   // What the options amount to, as a sentence.
   const summary = $derived.by(() => {
     const o = app.options;
+    const cq = cqAttempt(o, app.report, new Set(app.settings?.disabledEncoders ?? []));
     if (o.audioOnly) return `Sound only, ${o.audio === "opus" ? "Opus" : "AAC"} at ${o.audioKbps} kbps`;
     const caveat = { h264: "", hevc: " (may not play on every device)", av1: " (may not play on phones)" }[o.codec];
     const parts = [CODEC_LABEL[o.codec] + caveat];
@@ -71,6 +73,7 @@
     if (o.maxFps) parts.push(`${plain(o.maxFps)} fps at most`);
     if (o.audio === "none") parts.push("no sound");
     if (o.effort === "max") parts.push("best quality");
+    if (cq !== null) parts.push(`CQ ${cq} first`);
     return parts.join(", ");
   });
 

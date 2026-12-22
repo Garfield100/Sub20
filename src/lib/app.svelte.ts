@@ -5,6 +5,7 @@ import { mockBackend } from "./mock";
 import { tauriBackend } from "./tauri";
 import { webBackend } from "./web/backend";
 import { baseName, plain } from "./format";
+import { DEFAULT_CQ, normalizeCq } from "./cq";
 import { snapStart } from "./keyframes";
 import type {
   Added, Backend, BenchClip, EncodeOptions, FfmpegOffer, FfmpegStatus, Fetching, JobEvent, JobResult, MediaInfo, Phase, Plan, Report, Settings, Trim,
@@ -148,10 +149,17 @@ function watchedJob(job: ShellWatchedJob): WatchedJob {
 const WATCH_POLL_MS = 4000;
 
 const FALLBACK_OPTIONS: EncodeOptions = {
-  targetMb: 10, videoKbps: null, codec: "h264", encoder: null, audio: "opus", audioKbps: 128, effort: "p4",
+  targetMb: 10, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "opus", audioKbps: 128, effort: "p4",
   tune: "hq", container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null,
   maxHeight: null, maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
+
+/** Fill fields added after a profile was saved and normalize the CQ pair. */
+function normalizeOptions(options: EncodeOptions): EncodeOptions {
+  const normalized = { ...FALLBACK_OPTIONS, ...structuredClone($state.snapshot(options)) };
+  normalizeCq(normalized);
+  return normalized;
+}
 
 class App {
   ready = $state(false);
@@ -464,15 +472,15 @@ class App {
   loadProfile(name: string) {
     const profile = this.settings?.profiles.find((p) => p.name === name);
     if (!profile) return;
-    this.options = structuredClone($state.snapshot(profile.options));
+    this.options = normalizeOptions(profile.options);
     this.profile = name;
   }
 
   /** Starts from the options the app last closed with. */
   #restore(options: EncodeOptions) {
-    this.options = { ...FALLBACK_OPTIONS, ...options };
+    this.options = normalizeOptions(options);
     const same = JSON.stringify($state.snapshot(this.options));
-    this.profile = this.settings?.profiles.find((p) => JSON.stringify({ ...FALLBACK_OPTIONS, ...p.options }) === same)?.name ?? null;
+    this.profile = this.settings?.profiles.find((p) => JSON.stringify(normalizeOptions(p.options)) === same)?.name ?? null;
   }
 
   /** The saved bench has been put back, so the bench may be saved. */

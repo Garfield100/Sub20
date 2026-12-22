@@ -15,17 +15,19 @@ const DURATION = 10;
 /** A fake encoder: each attempt returns the next size, and the test sees what was encoded and dropped. */
 function encoder(sizes: number[]) {
   const encoded: number[] = [];
+  const quantizers: (number | undefined)[] = [];
   const dropped: number[] = [];
   const files: Made[] = [];
-  const encode = async (attempt: number, videoKbps: number) => {
+  const encode = async (attempt: number, videoKbps: number, quantizer?: number) => {
     assert.equal(attempt, encoded.length, "attempts count from 0");
     encoded.push(videoKbps);
+    quantizers.push(quantizer);
     if (attempt >= sizes.length) throw new Error("not scripted");
     const file: Made = { blob: { size: sizes[attempt] }, drop: async () => void dropped.push(attempt) };
     files.push(file);
     return file;
   };
-  return { encode, encoded, dropped, files };
+  return { encode, encoded, quantizers, dropped, files };
 }
 
 /** The planner's retry rule, scripted: each call answers the next of `answers`. */
@@ -41,12 +43,13 @@ function planner(answers: number[]) {
   };
 }
 
-function run(sizes: number[], answers: number[] = [800, 600], target = TARGET) {
+function run(sizes: number[], answers: number[] = [800, 600], target = TARGET, quantizer?: number) {
   const fake = encoder(sizes);
   const rule = planner(answers);
   const retries: [number, number, number][] = [];
   const tried = tryToFit({
     videoKbps: 1000,
+    quantizer,
     target,
     duration: DURATION,
     planner: rule,
@@ -65,6 +68,28 @@ describe("tryToFit", () => {
     assert.deepEqual(fake.encoded, [1000]);
     assert.deepEqual(result.attempts.map((a) => [a.videoKbps, a.bytes]), [[1000, 900]]);
     assert.deepEqual([rule.asked, retries, fake.dropped, result.notes], [[], [], [], []]);
+  });
+
+  it("keeps a constant-quality attempt that fits", async () => {
+    const { tried, fake, rule, retries } = run([900], [], TARGET, 23);
+    const result = await tried;
+    assert.equal(result.under, true);
+    assert.deepEqual(fake.quantizers, [23]);
+    assert.deepEqual(result.attempts.map((a) => a.quantizer), [23]);
+    assert.deepEqual([rule.asked, retries, fake.dropped, result.notes], [[], [], [], []]);
+  });
+
+  it("gives normal retries their full budget after a constant-quality miss", async () => {
+    const { tried, fake, rule, retries } = run([2000, 1200, 1100, 900], [800, 600], TARGET, 23);
+    const result = await tried;
+    assert.equal(result.under, true);
+    assert.deepEqual(fake.quantizers, [23, undefined, undefined, undefined]);
+    assert.deepEqual(fake.encoded, [1000, 1000, 800, 600]);
+    assert.deepEqual(rule.asked, [[1000, 1200, TARGET, DURATION], [800, 1100, TARGET, DURATION]]);
+    assert.deepEqual(retries.map(([attempt, , kbps]) => [attempt, kbps]), [[1, 1000], [2, 800], [3, 600]]);
+    assert.deepEqual(fake.dropped, [0, 1, 2]);
+    assert.equal(result.attempts.length, 4);
+    assert.match(result.notes[0], /Constant-quality result/);
   });
 
   it("counts the limit itself as under, and one byte over as over", async () => {

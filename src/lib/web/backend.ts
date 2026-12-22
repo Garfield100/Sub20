@@ -8,6 +8,7 @@ import {
   type Added, type Backend, type Bootstrap, type Capabilities, type Codec, type CompressRequest, type DropEvent, type EncodeOptions,
   type EncoderStatus, type HistoryEntry, type JobEvent, type JobResult, type Report, type Settings, type WatchStatus,
 } from "../types";
+import { DEFAULT_CQ } from "../cq";
 
 // Mediabunny and the encode path load with the first video, not the page.
 const media = () => import("./media");
@@ -26,7 +27,7 @@ const LITE: Capabilities = {
 };
 
 const OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
+  targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
   container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null, maxHeight: null,
   maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
 };
@@ -173,7 +174,14 @@ async function run(job: Job) {
     const plan = planner.plan(source, request.trim, options, await gpuMostShortSide(source, outputFps(source, options), codec));
     emit({ type: "progress", id, phase: "analyzing", percent: 0, speed: null, etaSeconds: null, outBytes: 0 });
     let started = false;
-    const settings = { bitrateMode: "constant", hardware: "no-preference", mixAudio: request.options.mixAudio, toneMap: true, codec } as const;
+    const settings = {
+      bitrateMode: "constant",
+      quantizer: request.options.cq ?? undefined,
+      hardware: "no-preference",
+      mixAudio: request.options.mixAudio,
+      toneMap: true,
+      codec,
+    } as const;
     const fitted = await fit(file, source, plan, settings, {
       signal: job.stop.signal,
       onProgress: (_attempt, fraction) => {
@@ -192,9 +200,12 @@ async function run(job: Job) {
     const output = `result-${id}/${name}`;
     results.keep(output, fitted.blob, fitted.drop);
     const last = fitted.attempts[fitted.attempts.length - 1];
+    const videoKbps = last.quantizer === undefined
+      ? last.videoKbps
+      : Math.max(0, Math.round((fitted.blob.size * 8) / 1000 / fitted.plan.duration - (fitted.audio ? plan.audioKbps : 0)));
     const result: JobResult = {
       output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration,
-      width: fitted.plan.width, height: fitted.plan.height, videoKbps: last.videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
+      width: fitted.plan.width, height: fitted.plan.height, videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
       encoder: fitted.hardware ? gpuName(codec) : cpuName(codec), hardware: fitted.hardware, fellBackFrom: null, attempts: fitted.attempts.length,
       elapsedSeconds: (performance.now() - began) / 1000, targetMb: request.options.targetMb, replacedOriginal: false,
     };
@@ -260,6 +271,8 @@ async function report(): Promise<Report> {
   const here = await codecsHere();
   const status = (codec: Codec): EncoderStatus => ({
     name: gpuName(codec), label: "Browser encoder", codec, family: "cpu", familyLabel: "This browser",
+    // Mediabunny gets the quantizer and falls back to bitrate if this browser refuses it.
+    supportsCq: true,
     state: here.includes(codec) ? "works" : "missing", detail: here.includes(codec) ? null : "This browser can't encode it", device: null,
   });
   return {

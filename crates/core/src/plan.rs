@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::encoders::Codec;
 use crate::error::{Error, Result};
-use crate::job::{AudioChoice, Container, EncodeOptions, Trim};
+use crate::job::{AudioChoice, Container, EncodeOptions, Trim, MAX_CQ};
 use crate::probe::MediaInfo;
 use crate::timecode;
 
@@ -300,6 +300,9 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
 
     // Bitrates.
     let fixed = options.video_kbps.filter(|k| *k > 0.0);
+    if fixed.is_none() && options.cq.is_some_and(|quality| quality > MAX_CQ) {
+        return Err(Error::Invalid(format!("constant quality must be between 0 and {MAX_CQ}")));
+    }
     let mut audio_kbps = if audio.is_some() { options.audio_kbps.clamp(16, 512) } else { 0 };
     let (video_kbps, target_bytes) = match fixed {
         Some(kbps) => (kbps, None),
@@ -780,5 +783,16 @@ mod tests {
         let p = plan(&info, None, &options).unwrap();
         assert_eq!(p.video_kbps, 2500);
         assert_eq!(p.target_bytes, None);
+    }
+
+    #[test]
+    fn constant_quality_is_bounded_and_fixed_bitrate_ignores_it() {
+        let info = source(1280, 720, 30.0);
+        let invalid = EncodeOptions { cq: Some(MAX_CQ + 1), ..Default::default() };
+        assert!(plan(&info, None, &invalid).is_err());
+        let fixed = EncodeOptions { video_kbps: Some(2500.0), cq: Some(MAX_CQ + 1), ..Default::default() };
+        assert!(plan(&info, None, &fixed).is_ok());
+        let valid = EncodeOptions { cq: Some(MAX_CQ), ..Default::default() };
+        assert!(plan(&info, None, &valid).is_ok());
     }
 }

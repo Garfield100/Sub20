@@ -34,6 +34,9 @@ pub struct EncoderStatus {
     pub codec: Codec,
     pub family: Family,
     pub family_label: String,
+    /// Whether the engine has a confirmed constant-quality mapping.
+    #[serde(default)]
+    pub supports_cq: bool,
     pub state: State,
     /// Why the test failed, in FFmpeg's words.
     pub detail: Option<String>,
@@ -276,6 +279,7 @@ pub async fn detect(tools: &Tools) -> Report {
             codec: encoder.codec,
             family: encoder.family,
             family_label: encoder.family.label().to_string(),
+            supports_cq: crate::command::supports_cq(*encoder),
             state,
             detail,
             device,
@@ -308,12 +312,21 @@ mod tests {
                     codec: e.codec,
                     family: e.family,
                     family_label: e.family.label().into(),
+                    supports_cq: crate::command::supports_cq(*e),
                     state: if working.contains(&e.name) { State::Works } else { State::Failed },
                     detail: None,
                     device: None,
                 })
                 .collect(),
             ..Report::default()
+        }
+    }
+
+    #[test]
+    fn reports_expose_the_engines_cq_mapping() {
+        for status in report(&[]).encoders {
+            let encoder = encoders::find(&status.name).unwrap();
+            assert_eq!(status.supports_cq, crate::command::supports_cq(encoder), "{}", status.name);
         }
     }
 

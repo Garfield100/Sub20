@@ -13,6 +13,8 @@ export interface Attempt {
   videoKbps: number;
   bytes: number;
   seconds: number;
+  /** Set when this attempt used constant quality rather than a bitrate target. */
+  quantizer?: number;
 }
 
 /** One attempt's file, and how to delete it. */
@@ -77,12 +79,14 @@ export async function placeOnGpu(
 export interface Tries<M extends Made> {
   /** The plan's video bitrate, where the first attempt starts. */
   videoKbps: number;
+  /** Try this quantizer first, then use the normal bitrate path if it misses. */
+  quantizer?: number;
   /** The limit in bytes; `Infinity` when there is none. */
   target: number;
   duration: number;
   planner: Pick<Planner, "lowerBitrate" | "sizeRetries">;
-  /** Encodes once at `videoKbps`; attempts count from 0. */
-  encode: (attempt: number, videoKbps: number) => Promise<M>;
+  /** Encodes once at `videoKbps`, or at `quantizer` when supplied; attempts count from 0. */
+  encode: (attempt: number, videoKbps: number, quantizer?: number) => Promise<M>;
   /** An attempt came out over and the next one starts at `videoKbps`. */
   onRetry?: (attempt: number, overPercent: number, videoKbps: number) => void;
   signal?: AbortSignal;
@@ -99,33 +103,55 @@ export interface Tried<M extends Made> {
 /**
  * Encodes until the result fits, the same rule as the desktop engine: each
  * over-limit attempt is encoded again at `lowerBitrate`, up to `sizeRetries`
- * times, and stops early when a retry barely shrinks the file.
+ * times, and stops early when a retry barely shrinks the file. An optional
+ * quantizer gets one attempt before that normal retry budget starts.
  */
 export async function tryToFit<M extends Made>(tries: Tries<M>): Promise<Tried<M>> {
   const { target, duration, planner, encode, onRetry, signal } = tries;
   const attempts: Attempt[] = [];
   const notes: string[] = [];
+  const cqAttempts = tries.quantizer === undefined ? 0 : 1;
   let videoKbps = tries.videoKbps;
   let made: M | null = null;
   try {
-    for (let n = 0; n <= planner.sizeRetries; n++) {
+    for (let n = 0; n <= planner.sizeRetries + cqAttempts; n++) {
       signal?.throwIfAborted();
       const began = performance.now();
       const over: M | null = made;
-      made = await encode(n, videoKbps);
+      const quantizer = n === 0 ? tries.quantizer : undefined;
+      try {
+        made = await encode(n, videoKbps, quantizer);
+      } catch (error) {
+        if (quantizer === undefined) throw error;
+        notes.push("Constant-quality encoding failed; trying normal size fitting.");
+        videoKbps = tries.videoKbps;
+        continue;
+      }
       // An attempt that came out over is never kept.
       await over?.drop();
       const size = made.blob.size;
-      attempts.push({ videoKbps, bytes: size, seconds: (performance.now() - began) / 1000 });
+      attempts.push({
+        videoKbps,
+        bytes: size,
+        seconds: (performance.now() - began) / 1000,
+        ...(quantizer === undefined ? {} : { quantizer }),
+      });
       if (size <= target) break;
+      const overPercent = (size / target - 1) * 100;
+      if (quantizer !== undefined) {
+        notes.push(`Constant-quality result was ${overPercent.toFixed(1)}% over the limit; trying normal size fitting.`);
+        videoKbps = tries.videoKbps;
+        onRetry?.(n + 1, overPercent, videoKbps);
+        continue;
+      }
       const previous = attempts[attempts.length - 2];
-      if (previous && size > previous.bytes * FLOOR_SHRINK) {
+      if (previous && previous.quantizer === undefined && size > previous.bytes * FLOOR_SHRINK) {
         notes.push(`The encoder won't go below ${Math.round((size * 8) / 1000 / duration)} kbps here.`);
         break;
       }
-      if (n === planner.sizeRetries) break;
+      if (n === planner.sizeRetries + cqAttempts) break;
       videoKbps = planner.lowerBitrate(videoKbps, size, target, duration);
-      onRetry?.(n + 1, (size / target - 1) * 100, videoKbps);
+      onRetry?.(n + 1, overPercent, videoKbps);
     }
   } catch (error) {
     // Canceled or failed: the last finished attempt was over, so it goes too.

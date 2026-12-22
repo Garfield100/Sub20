@@ -10,10 +10,14 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
 
 <Doc
   title="Hitting an exact file size with hardware video encoders | Sub20"
-  description="How Sub20 keeps every result under a size limit when GPU encoders miss the bitrate they are given: a check after each encode, a lower retry, a smaller picture, and the CPU last. With the measurements."
+  description="How Sub20 keeps every result under a size limit: an optional constant-quality first attempt, a check after each encode, a lower retry, a smaller picture, and the CPU last. With the measurements."
   heading="Hitting an exact file size with hardware video encoders"
-  lead="Sub20 makes one promise: every file it saves fits the size you picked, to the byte. Graphics card encoders are fast, but they treat a bitrate as a suggestion. This is how the app gets from a suggestion to a guarantee, with what was measured on the way."
+  lead="Sub20 makes one promise: every file it saves fits the size you picked, to the byte. An optional constant-quality attempt comes first; the bitrate process below is its fallback. Graphics card encoders are fast, but they treat a bitrate as a suggestion. This is how the app gets from a suggestion to a guarantee, with what was measured on the way."
 >
+  <h2>Constant quality is optional</h2>
+  <p>Enabling <b>Options → More → Constant quality</b> and choosing a value with its slider (0 to 51, lower is better; 20 by default) makes one single-pass CQ/CRF encode before the normal planner. If it fits, Sub20 keeps it, even when it is much smaller than the limit. If it does not fit, the partial file is deleted and the normal bitrate path starts with its full retry budget. A miss costs an extra encode. It is off by default; leaving it off preserves the original bitrate-first behavior. Fixed-bitrate and sound-only jobs ignore it.</p>
+  <p>Desktop mappings currently cover x264, x265, SVT-AV1, AOM-AV1, NVENC, and H.264/HEVC VAAPI. Other desktop encoders use the normal path directly. Lite supplies Mediabunny with a quantizer and a bitrate compatibility fallback. Every result, however it was encoded, goes through the same size check.</p>
+
   <h2>A size is a bitrate</h2>
   <p>Discord's free limit is 20 MiB, 20,971,520 bytes. On 12 November 2026 a free account took a file of 20,971,000 bytes and refused one of 20,972,000, so the limit is that number and nothing rounder.</p>
   <p>A file's size is its bitrate times its length, so the planner starts from <b>size in MB × 8192 ÷ seconds</b>. The exact figure would be 8388.6 kilobits per MB; using 8192 keeps about 2.3% back for the container. Sound gets at most 34% of that, stepped down to a floor of 24 kbps for Opus or 48 kbps for AAC, and the picture gets the rest.</p>
@@ -37,7 +41,7 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
   <p>The percentages are of the target size. HEVC and AV1 on the GPU went over most of the time, by 0.2 to 9.7%, and once by 15.7%. SVT-AV1 never went over, but on some clips it landed at 60 to 69%, which is picture quality given away.</p>
 
   <h2>Never saving a file that's over</h2>
-  <p>So the app checks. After every encode Sub20 reads the file's size, and a result even one byte over is not saved. It is encoded again at a lower bitrate, taking whichever is lower of two guesses: the bitrate scaled down by the miss with 3% to spare, or the bitrate minus the miss spread over the clip's length with a quarter to spare. (<a href={code("crates/core/src/plan.rs")}><code>lower_bitrate</code></a>).</p>
+  <p>So the app checks. After every encode Sub20 reads the file's size, and a result even one byte over is not saved. An over-limit CQ attempt is discarded before the normal path starts. On that normal path, the result is encoded again at a lower bitrate, taking whichever is lower of two guesses: the bitrate scaled down by the miss with 3% to spare, or the bitrate minus the miss spread over the clip's length with a quarter to spare. (<a href={code("crates/core/src/plan.rs")}><code>lower_bitrate</code></a>).</p>
   <p>Each encoder gets up to two of those retries; what happens after that is further down. Before the first aim (also further down) was added, one recording, The Finals at 20 MB, came out 2.4% over on <code>libx264</code>; the retry at 4980 kbps landed at 19.43 MB. A generated 2-hour 4K file at 500 MB came out 3.9% over on <code>h264_nvenc</code>, and the retry brought it to 491 MB. If nothing gets under, no file is saved, and the job fails with a message that names a fix: a larger size, a shorter part or a lower resolution.</p>
 
   <h2>Where a GPU runs out of road</h2>
@@ -77,9 +81,9 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
   <p>The choice and the verdict use the same measure, so trimming a clip shorter never makes the plan look worse. A test checks that across trims (<code>shorter_trims_never_look_worse</code>).</p>
 
   <h2>The same planner in the browser</h2>
-  <p>The planner has no FFmpeg or file code in it, so it also builds for WebAssembly, about 170 kB, exported as plain functions that take and return JSON. <a href={u("app/")}>Sub20 Lite</a> runs it in the browser, so it plans with the same code and retries with the same <code>lower_bitrate</code> and retry count.</p>
+  <p>The planner has no FFmpeg or file code in it, so it also builds for WebAssembly, about 170 kB, exported as plain functions that take and return JSON. <a href={u("app/")}>Sub20 Lite</a> runs it in the browser, so it plans with the same code and retries with the same <code>lower_bitrate</code> and retry count. Its optional CQ attempt uses Mediabunny's quantizer support, with bitrate as a compatibility fallback, and receives the same full normal retry budget after a miss.</p>
 
   <h2>What hasn't been tried</h2>
-  <p>Every encode measured here ran on one laptop: an RTX 5070 Ti and NVENC, with FFmpeg 9.0. Intel Quick Sync, AMD AMF, Media Foundation and VAAPI are wired in with the usual FFmpeg settings for each, but only their fall-back to the CPU has been run, and they aim at the plan with no margin until they are measured. The rule holds for them anyway: nothing over the limit is saved, whichever encoder made it.</p>
+  <p>Every encode measured here ran on one laptop: an RTX 5070 Ti and NVENC, with FFmpeg 9.0. Those figures describe the normal bitrate fallback, not the new CQ attempt; the CQ mappings are not covered by these measurements. Intel Quick Sync, AMD AMF, Media Foundation and AV1 VAAPI have no confirmed CQ mapping and use the normal path directly. H.264/HEVC VAAPI has a CQ mapping, but only its normal path's fall-back to the CPU has been run here. The rule holds regardless: nothing over the limit is saved, whichever encoder made it.</p>
   <p>The code is <a href={GITHUB}>on GitHub</a>, MIT licensed. The planner is <a href={code("crates/core/src/plan.rs")}><code>plan.rs</code></a> and the retry loop is in <a href={code("crates/core/src/engine.rs")}><code>engine.rs</code></a>.</p>
 </Doc>
