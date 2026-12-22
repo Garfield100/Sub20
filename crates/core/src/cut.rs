@@ -107,7 +107,8 @@ pub fn args(input: &Path, start: f64, end: f64, output: &Path) -> Vec<OsString> 
     a.extend(crate::command::LOCAL_ONLY.map(OsString::from));
     a.extend(["-i".into(), input.as_os_str().to_owned()]);
     a.extend(["-t".into(), format!("{:.3}", end - seek).into()]);
-    // A result made before 0.9.7 still has its source's tags.
+    // A copy carries over whatever tags its input has. Results made now have none of their source's, and
+    // only those made since Sub20 was opened can be cut (`produced` in the shell), so this is a precaution.
     a.extend(crate::command::NO_METADATA.map(OsString::from));
     a.extend(["-map", "0", "-c", "copy", "-sn", "-dn"].map(OsString::from));
     if starts_anywhere(output) {
