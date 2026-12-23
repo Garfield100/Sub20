@@ -11,6 +11,7 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
 <Doc
   title="Hitting an exact file size with hardware video encoders | Sub20"
   description="How Sub20 keeps every result under a size limit when GPU encoders miss the bitrate they are given: a check after each encode, a lower retry, a smaller picture, and the CPU last. With the measurements."
+  current="guides"
   heading="Hitting an exact file size with hardware video encoders"
   lead="Sub20 makes one promise: every file it saves fits the size you picked, to the byte. Graphics card encoders are fast, but they treat a bitrate as a suggestion. This is how the app gets from a suggestion to a guarantee, with what was measured on the way."
 >
