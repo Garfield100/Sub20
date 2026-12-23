@@ -34,6 +34,14 @@ What changed in each release. The format follows
   list you changed yourself is kept. The same size saved twice no longer stops
   the size picker and Settings from opening.
 - Sub20 Lite no longer shows a History button. It keeps no history.
+- The folder watch no longer gives up on a video for good when the disk was
+  full or the results folder was gone. It tries again the next time Sub20
+  starts, or when you change the watch's settings.
+- The fixed bitrate and the largest width and height in Options can be typed
+  with a comma, as in 2,500. That used to be ignored without a word.
+- When FFmpeg was slow to list what it can do, Sub20 could take every encoder
+  for missing, or leave HDR videos looking grey, until it was restarted. It
+  asks again now.
 
 ## [0.9.7] - 2026-12-21
 
