@@ -72,3 +72,4 @@ From the critique of 2026-12-22 ([`docs/critique/before-1.0.md`](docs/critique/b
 2. **Y4dd/Sub20#9,** an optional constant-quality first try: the owner answers on the pull request first.
 3. **Close P6-T2** as "not tried on a real iPhone clip"? Its must-pass check may never get a clip, and an open one holds later phases back. *Yes; a clip that turns up becomes a bug report or nothing.*
 4. **`docs/research/`** (the December research, not committed): keep it on this machine, or take the other projects' names out and commit it? *Keep it here; what it found now has a home in the plan.*
+5. **`lightningcss` (MPL-2.0) in the site's build?** It came with Vite already; since 2026-12-23 `site/astro.config.mjs` also calls it by name to minify the kit. It runs only at build time and is never shipped or edited. *Accept it, as with axe-core.*
