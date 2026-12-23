@@ -6,7 +6,11 @@
 // Worktrees sharing that folder write the same file names (cargo's hash ignores the workspace path),
 // and cargo's own lock is let go before `cargo test` runs the binaries, so one worktree could link
 // over another's test binary while it runs (LNK1104, or worse, test the other's code). Each cargo
-// call here therefore holds a lock of its own on the shared folder for its whole run.
+// call here therefore holds a lock of its own on the shared folder for its whole run. Taking turns
+// isn't enough either: cargo compares dates, so a build from another worktree newer than this one's
+// files counts as fresh, and its tests would run here. When the worktree changes, Sub20's own crates
+// are cleaned first; the dependencies, which take the minutes, stay shared.
+// shortcut: a cargo run without this script (`npx tauri build`) on the shared folder isn't noticed; give it a folder of its own.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -92,6 +96,20 @@ export function unlock(dir) {
   } catch {}
 }
 
+/** Whether another worktree than `here` built in `dir` last, as far as is known. */
+export function builtElsewhere(dir, here) {
+  try {
+    return readFileSync(join(dir, "sub20-worktree.txt"), "utf8") !== here;
+  } catch {
+    return true;
+  }
+}
+
+/** Notes that `here` builds in `dir` from now on. */
+export function noteWorktree(dir, here) {
+  writeFileSync(join(dir, "sub20-worktree.txt"), here);
+}
+
 function run(cmd, args, env) {
   const r = spawnSync(cmd, args, { stdio: "inherit", env });
   if (r.error) throw r.error;
@@ -111,6 +129,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.on("exit", () => unlock(dir));
     const waited = lock(dir, Infinity, (holder) => console.error(`cargo.mjs: waiting for another worktree's cargo (${holder})`));
     if (waited >= 1) console.error(`cargo.mjs: waited ${Math.round(waited)} s for another worktree's cargo`);
+    const here = fileURLToPath(new URL("..", import.meta.url));
+    if (builtElsewhere(dir, here)) {
+      console.error("cargo.mjs: another worktree built here last, so Sub20's crates are built again");
+      const ours = ["sub20", "sub20-core", "sub20-plan-wasm"].flatMap((name) => ["-p", name]);
+      const locked = args.filter((arg) => arg === "--locked");
+      for (const profile of ["dev", "release"]) run("cargo", ["clean", "--quiet", "--profile", profile, ...ours, ...locked], env);
+      noteWorktree(dir, here);
+    }
   }
   run("cargo", args, env);
 }

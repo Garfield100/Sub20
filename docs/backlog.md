@@ -50,10 +50,8 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 
 **From the critique before 1.0** (2026-12-22; [`docs/critique/before-1.0.md`](critique/before-1.0.md)):
 - **A clip wider than 4096 pixels always falls to the CPU** when its size is kept (finding 10, reproduced: 5120×1440 at 20 MB, "Width 5120 exceeds 4096" from `h264_nvenc`). The result is right, only slower. Plan within the encoder's limit, as Lite does (`plan_within`), once it is known which cards have which limit. S to M.
-- **`npm run e2e` fails on an old `plan.wasm` without saying why** (finding 11). Have `e2e/planner.spec.mts` compare its date with `plan.rs`'s and name `node scripts/build-plan-wasm.mjs`. Check-free. S.
 - **An encoder list that didn't load is remembered as "nothing works"** (December research, 16; read, no trigger found): `built_in` in `hardware.rs` returns an empty list on a timeout. Don't remember an empty one. Check-free. S.
 - **WebView2 keeps its memory while minimised** (December research, 17): try its low-memory hint with `scripts/perf/window.mjs`; about 474 MB is the figure to beat. S to M.
 
 **From Phase 8** (2026-12-22):
-- **A local `check` can pass on another worktree's code** (reported by P8-T1, whose encode test ran from a binary without it; not reproduced again): worktrees share one cargo folder and cargo's hash ignores the workspace path, so an artifact another worktree built can count as fresh. The lock in `scripts/cargo.mjs` only stops them running at once. CI is not affected. Until it is fixed, give a worktree its own `CARGO_TARGET_DIR` when two sessions build at once. Give each worktree a folder of its own, or make the wrapper rebuild the workspace's crates when the worktree changed. Check-free. S to M.
 - **One sound track with a hole plays early in Lite, and a trimmed MPEG-TS clip opens with nothing** (P8-T1): now P5-T2.
