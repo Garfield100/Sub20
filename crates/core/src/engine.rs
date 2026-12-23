@@ -22,7 +22,7 @@ use crate::output;
 use crate::plan::{self, lower_bitrate, Plan, SIZE_RETRIES};
 use crate::probe::{self, MediaInfo};
 use crate::progress::{Eta, Reader};
-use crate::settings::SettingsStore;
+use crate::settings::{patiently, SettingsStore};
 
 /// Receives everything the engine has to say. The desktop shell forwards
 /// these to the window; tests collect them.
@@ -554,9 +554,7 @@ impl Engine {
             // target, or at the lower expected size when the source cap applied.
             let cq_source_capped = cq.is_some() && plan.video_kbps < planned.video_kbps;
             let cq_ceiling = cq.and_then(|_| {
-                plan.target_bytes.map(|target| {
-                    if cq_source_capped { plan.expected_bytes.min(target) } else { target }
-                })
+                plan.target_bytes.map(|target| if cq_source_capped { plan.expected_bytes.min(target) } else { target })
             });
             let mut failure = None;
             let mut reached = 0.0;
@@ -584,17 +582,7 @@ impl Engine {
                     to: (index + 1) as f64 / passes.len() as f64 * 100.0,
                 };
                 match self
-                    .run_ffmpeg(
-                        id,
-                        &tools,
-                        args,
-                        &scratch,
-                        &plan,
-                        span,
-                        cq_ceiling,
-                        spec.origin,
-                        &mut cancel,
-                    )
+                    .run_ffmpeg(id, &tools, args, &scratch, &plan, span, cq_ceiling, spec.origin, &mut cancel)
                     .await
                 {
                     Ok(outcome) => {
@@ -679,7 +667,10 @@ impl Engine {
                 // has not caught up with FFmpeg's last progress tick.
                 let measured = if ceiling_exceeded { size.max(observed_bytes) } else { size };
                 let target_over_percent = (measured as f64 / target as f64 - 1.0) * 100.0;
-                let _ = std::fs::remove_file(&partial);
+                // Windows can keep a killed FFmpeg's output locked for a moment, and the
+                // fallback writes to the same path. The wait sleeps, so it gets its own thread.
+                let stopped = partial.clone();
+                let _ = tokio::task::spawn_blocking(move || patiently(|| std::fs::remove_file(&stopped))).await;
                 cq_pending = None;
                 video_kbps = start_at(encoder);
                 size_retries = 0;
@@ -947,11 +938,7 @@ impl Engine {
             }
         };
         if status.success() {
-            Ok(FfmpegOutcome {
-                reached,
-                observed_bytes,
-                ceiling_exceeded: false,
-            })
+            Ok(FfmpegOutcome { reached, observed_bytes, ceiling_exceeded: false })
         } else {
             let lines: Vec<String> = recent.into_iter().collect();
             Err(Error::Encode(explain(&lines)))

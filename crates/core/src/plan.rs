@@ -326,7 +326,7 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
 
     // Bitrates.
     let fixed = options.video_kbps.filter(|k| *k > 0.0);
-    if fixed.is_none() && options.cq.is_some_and(|quality| quality < MIN_CQ || quality > MAX_CQ) {
+    if fixed.is_none() && options.cq.is_some_and(|quality| !(MIN_CQ..=MAX_CQ).contains(&quality)) {
         return Err(Error::Invalid(format!("constant quality must be between {MIN_CQ} and {MAX_CQ}")));
     }
     let mut audio_kbps = if audio.is_some() { options.audio_kbps.clamp(16, 512) } else { 0 };
@@ -1015,11 +1015,7 @@ mod tests {
             let invalid = EncodeOptions { cq: Some(quality), ..Default::default() };
             let error = plan(&info, None, &invalid).unwrap_err().to_string();
             assert!(error.contains("between 1 and 51"), "{error}");
-            let fixed = EncodeOptions {
-                video_kbps: Some(2500.0),
-                cq: Some(quality),
-                ..Default::default()
-            };
+            let fixed = EncodeOptions { video_kbps: Some(2500.0), cq: Some(quality), ..Default::default() };
             assert!(plan(&info, None, &fixed).is_ok());
         }
         for quality in [MIN_CQ, MAX_CQ] {

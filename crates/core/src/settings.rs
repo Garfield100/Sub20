@@ -195,10 +195,7 @@ fn tidy_options(options: &mut EncodeOptions) {
     options.cq_value = options.cq_value.clamp(MIN_CQ, MAX_CQ);
     // CQ 0 appeared in profiles from the old shared scale. Move that legacy
     // value to the new minimum; values above the scale remain invalid.
-    options.cq = options
-        .cq
-        .map(|quality| quality.max(MIN_CQ))
-        .filter(|quality| *quality <= MAX_CQ);
+    options.cq = options.cq.map(|quality| quality.max(MIN_CQ)).filter(|quality| *quality <= MAX_CQ);
     if let Some(quality) = options.cq {
         options.cq_value = quality;
     }
