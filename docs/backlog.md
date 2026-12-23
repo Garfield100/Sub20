@@ -38,7 +38,6 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **An encoder that hangs is never noticed:** an encode has no time limit; Cancel works. M. FFmpeg 9.0.2 itself hung on a trim of one odd fragmented MP4 made for a test (P8-T2, tried outside the app).
 - **NVENC's quality features are off** (lookahead, adaptive quantisation, multipass). Needs a quality measure (SSIM or VMAF) that `perf` doesn't have, and the first aims measured again. M.
 - **200 filmstrips take about two minutes,** two at a time (`pick.md` 16, never moved here). S.
-- **The watch never tries again after a passing failure,** such as a full disk. S to M.
 
 **From Phase 6** (2026-12-21):
 - **Lite still grows a clip that already fits** (P6-T3): its planner can cap since P6-T9 (`encoder` in `planner.ts`), but Lite names no encoder, because a browser's isn't in the catalog and how much headroom it needs isn't measured. S to M.

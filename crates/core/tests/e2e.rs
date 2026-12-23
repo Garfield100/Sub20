@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sub20_core::encoders::{self, Codec};
+use sub20_core::engine::Failure;
 use sub20_core::ffmpeg::{self, Tools};
 use sub20_core::job::{AudioChoice, Container, Effort, EncodeOptions, JobEvent, JobSpec, Origin, Stopped, Track, Trim};
 use sub20_core::settings::{Existing, Originals};
-use sub20_core::watch::{Arrival, Watcher};
+use sub20_core::watch::{Arrival, WatchStatus, Watcher, PILE};
 use sub20_core::{plan, probe, thumbs, Engine};
 
 const MB: u64 = 1024 * 1024;
@@ -398,8 +399,8 @@ async fn cancel_stops_the_encode_and_cleans_up() {
     }
     assert!(b.engine.cancel(&second), "a queued job can be canceled");
     assert!(b.engine.cancel(&first), "a running job can be canceled");
-    assert_eq!(first_done.await.unwrap().unwrap_err(), "canceled");
-    assert_eq!(second_done.await.unwrap().unwrap_err(), "canceled");
+    assert_eq!(first_done.await.unwrap().unwrap_err().message, "canceled");
+    assert_eq!(second_done.await.unwrap().unwrap_err().message, "canceled");
 
     let events = b.events.all();
     let canceled = events.iter().filter(|e| matches!(e, JobEvent::Canceled { .. })).count();
@@ -722,9 +723,10 @@ async fn tiny_targets_are_retried_until_they_fit() {
             assert_eq!(result.attempts as usize, retries + 1);
             assert!(result.size_bytes <= (0.06 * MB as f64) as u64, "{} bytes is over the limit", result.size_bytes);
         }
-        Err(message) => {
+        Err(Failure { message, passes }) => {
             eprintln!("over the limit after {retries} retry event(s): {message}");
             assert!(message.starts_with("Could not get under the size limit"), "{message}");
+            assert!(!passes, "a clip that can't fit would fail again");
             assert!(retries >= 1, "gave up without retrying");
             let saved: Vec<_> = std::fs::read_dir(&b.root)
                 .unwrap()
@@ -1083,8 +1085,9 @@ async fn bad_input_fails_with_a_readable_message() {
     let input = b.root.join("notes.mp4");
     std::fs::write(&input, b"this is not a video").unwrap();
     let (_, done) = b.engine.submit_and_wait(spec(&input, EncodeOptions::default()));
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("notes.mp4 couldn't be read as a video"), "{error}");
+    assert!(!passes, "{error}");
     assert!(matches!(b.events.all().last(), Some(JobEvent::Failed { .. })));
 }
 
@@ -1292,6 +1295,122 @@ async fn a_canceled_watched_clip_is_compressed_at_the_next_start() {
     assert!(outbox.join("new-0.4mb.mp4").exists());
     b.engine.settings().update(|s| s.watch.enabled = false).unwrap();
     second.reload();
+}
+
+/// A compressing watch over `inbox` whose results folder, `outbox`, is as good
+/// as gone: a file is in its place (a folder that is only missing is made).
+fn watch_with_nowhere_to_go(b: &Bench) -> impl Fn() -> Watcher + '_ {
+    std::fs::create_dir_all(b.root.join("inbox")).unwrap();
+    std::fs::write(b.root.join("outbox"), b"in the way").unwrap();
+    b.engine
+        .settings()
+        .update(|s| {
+            s.profiles[0].options.target_mb = 0.4;
+            s.watch.enabled = true;
+            s.watch.folder = Some(b.root.join("inbox"));
+            s.watch.output_mode = sub20_core::settings::OutputMode::Folder;
+            s.watch.output_folder = Some(b.root.join("outbox"));
+            s.watch.originals = Originals::Keep;
+            s.watch.existing = Existing::ProcessExisting;
+            s.watch.stable_seconds = 2;
+            s.watch.poll_seconds = 2;
+            s.watch.compress = true;
+        })
+        .unwrap();
+    || {
+        let watcher = Watcher::new(b.engine.clone(), &b.root.join("data"), Arc::new(|_| {}));
+        watcher.reload();
+        watcher
+    }
+}
+
+/// Waits for the watch's status to be as wanted.
+async fn until(watcher: &Watcher, what: &str, wanted: impl Fn(&WatchStatus) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(180);
+    while !wanted(&watcher.status()) {
+        assert!(Instant::now() < deadline, "{what} didn't happen in 180 s: {:?}", watcher.status());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Long enough for the watch to find a clip, let it settle and start on it.
+const SEVERAL_SCANS: Duration = Duration::from_secs(7);
+
+/// A clip that failed for want of a results folder is tried again after a
+/// reload or at the next start, and never by a scan. One that can't be read as
+/// a video never is, though its results folder was missing too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_watched_clip_that_had_nowhere_to_go_is_tried_again() {
+    let Some(b) = bench().await else { return };
+    let start = watch_with_nowhere_to_go(&b);
+    make_source(&b.tools, &b.root.join("inbox/new.mp4"), 3, "640x360").await;
+    std::fs::write(b.root.join("inbox/notes.mp4"), b"this is not a video").unwrap();
+    let both_failed = |s: &WatchStatus| (s.failed, s.in_progress) == (2, 0);
+
+    let first = start();
+    until(&first, "both failing", both_failed).await;
+    tokio::time::sleep(SEVERAL_SCANS).await;
+    assert!(both_failed(&first.status()), "a scan tried one again: {:?}", first.status());
+
+    first.reload();
+    assert_eq!(first.status().failed, 1, "only the clip is up for another try");
+    until(&first, "the clip failing again", both_failed).await;
+    drop(first);
+
+    std::fs::remove_file(b.root.join("outbox")).unwrap();
+    let second = start();
+    until(&second, "the clip compressed at the next start", |s| s.done == 1).await;
+    assert!(b.root.join("outbox/new-0.4mb.mp4").exists());
+    tokio::time::sleep(SEVERAL_SCANS).await;
+    let status = second.status();
+    assert_eq!((status.done, status.failed, status.in_progress), (1, 0, 0), "the other one stays failed");
+}
+
+/// Choosing another results folder saves the clips still in line too: they fail
+/// after the reload, by the settings from before it.
+#[tokio::test(flavor = "multi_thread")]
+async fn watched_clips_in_line_during_a_reload_are_tried_again() {
+    let Some(b) = bench().await else { return };
+    let start = watch_with_nowhere_to_go(&b);
+    b.engine.settings().update(|s| s.parallel_jobs = 1).unwrap();
+    let one = b.root.join("one.mp4");
+    make_source(&b.tools, &one, 1, "320x180").await;
+    for n in 1..=PILE {
+        std::fs::copy(&one, b.root.join(format!("inbox/clip{n}.mp4"))).unwrap();
+    }
+    let watcher = start();
+    until(&watcher, "the first failure", |s| s.failed > 0).await;
+    b.engine.settings().update(|s| s.watch.output_folder = Some(b.root.join("elsewhere"))).unwrap();
+    watcher.reload();
+    until(&watcher, "every clip compressed", |s| (s.done, s.failed, s.in_progress) == (PILE as u32, 0, 0)).await;
+}
+
+/// More of them than `PILE` wait for the question at the next start, as clips
+/// that arrived while Sub20 was closed do.
+#[tokio::test(flavor = "multi_thread")]
+async fn many_watched_clips_that_had_nowhere_to_go_are_asked_about() {
+    let Some(b) = bench().await else { return };
+    let start = watch_with_nowhere_to_go(&b);
+    let many = PILE as u32 + 1;
+    let one = b.root.join("one.mp4");
+    make_source(&b.tools, &one, 1, "320x180").await;
+    for n in 1..=many {
+        std::fs::copy(&one, b.root.join(format!("inbox/clip{n}.mp4"))).unwrap();
+    }
+    let first = start();
+    until(&first, "the first question", |s| s.waiting == many).await;
+    first.decide(true);
+    until(&first, "every clip failing", |s| (s.failed, s.in_progress) == (many, 0)).await;
+    drop(first);
+
+    let second = start();
+    until(&second, "the question at the next start", |s| s.waiting == many).await;
+    second.decide(false);
+    drop(second);
+    let third = start();
+    tokio::time::sleep(SEVERAL_SCANS).await;
+    let status = third.status();
+    assert_eq!((status.waiting, status.failed, status.in_progress), (0, 0, 0), "skipped is for good: {status:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1542,9 +1661,10 @@ async fn a_damaged_recording_says_what_to_do() {
     std::fs::write(&input, &bytes[..bytes.len() * 2 / 5]).unwrap();
 
     let (_, done) = b.engine.submit_and_wait(spec(&input, EncodeOptions::default()));
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("recording.mp4 couldn't be read as a video"), "{error}");
     assert!(error.contains("still being recorded or copied"), "{error}");
+    assert!(!passes, "{error}");
     no_leftovers(&b.root);
 }
 
@@ -1564,11 +1684,12 @@ async fn a_source_moved_away_while_waiting_in_line_is_named() {
     std::fs::remove_file(&second).unwrap();
 
     first_done.await.unwrap().expect("the first job is unaffected");
-    let error = second_done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = second_done.await.unwrap().unwrap_err();
     assert_eq!(
         error,
         "second.mp4 isn't where it was any more: it was moved, renamed or deleted. Put it back and compress again."
     );
+    assert!(passes, "{error}");
 }
 
 /// A bench whose sink also calls `when_started` as a job's encode is about to
@@ -1604,8 +1725,9 @@ async fn a_source_that_goes_is_not_tried_again() {
     make_source(&b.tools, &input, 3, "640x360").await;
     let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
     let (_, done) = b.engine.submit_and_wait(spec(&input, options));
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("clip.mp4 isn't where it was any more"), "{error}");
+    assert!(passes, "{error}");
     tried_once(&b);
 }
 
@@ -1617,8 +1739,9 @@ async fn a_results_folder_that_goes_is_not_tried_again() {
     let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
     let job = JobSpec { output_dir: Some(b.root.join("results")), ..spec(&input, options) };
     let (_, done) = b.engine.submit_and_wait(job);
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("The folder for results"), "{error}");
+    assert!(passes, "{error}");
     tried_once(&b);
 }
 
@@ -1637,8 +1760,9 @@ async fn a_full_disk_is_not_tried_again() {
     make_source(&b.tools, &input, 3, "640x360").await;
     let options = EncodeOptions { hardware_decode: true, ..EncodeOptions::default() };
     let (_, done) = b.engine.submit_and_wait(spec(&input, options));
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("The disk is full"), "{error}");
+    assert!(passes, "{error}");
     tried_once(&b);
     no_leftovers(&b.root);
 }
@@ -1691,8 +1815,9 @@ async fn a_source_that_ends_early_is_never_replaced() {
     // A trim that begins after the last readable frame has nothing to save.
     let job = JobSpec { trim: Some(Trim { start: 8.0, end: 9.5 }), ..spec(&input, EncodeOptions::default()) };
     let (_, done) = b.engine.submit_and_wait(job);
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("clip.mp4 couldn't be read as a video"), "{error}");
+    assert!(!passes, "{error}");
     no_leftovers(&b.root);
 }
 
@@ -1950,9 +2075,10 @@ async fn a_read_only_results_folder_says_what_to_do() {
 
     let job = JobSpec { output_dir: Some(locked.clone()), ..spec(&input, EncodeOptions::default()) };
     let (_, done) = b.engine.submit_and_wait(job);
-    let error = done.await.unwrap().unwrap_err();
+    let Failure { message: error, passes } = done.await.unwrap().unwrap_err();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(error.starts_with("Sub20 isn't allowed to save in"), "{error}");
+    assert!(passes, "{error}");
     assert!(error.contains("Choose another folder for results in Settings"), "{error}");
 }
 

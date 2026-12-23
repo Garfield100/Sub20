@@ -8,7 +8,7 @@
 //! With no window (plan 7's tray), it also says when the watch put clips on
 //! the bench, and when a pile of clips is held for the question about them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -58,6 +58,9 @@ pub enum Outcome {
 pub struct Notices {
     /// Watch jobs in progress: id → source.
     watched: Mutex<HashMap<String, PathBuf>>,
+    /// Clips (sources) already said to have failed. The watch tries some again
+    /// on a reload, and each is said once, until it works.
+    failed: Mutex<HashSet<PathBuf>>,
     /// Outcomes not shown yet because the user was busy.
     held: Mutex<Vec<Outcome>>,
     /// Clips put on the bench while there was no window, not said yet.
@@ -76,23 +79,27 @@ impl Notices {
                 self.watched.lock().expect("watched lock").insert(id.to_string(), input.clone());
                 return;
             }
-            JobEvent::Done { id, result } => self.forget(&id.to_string()).map(|_| Outcome::Ready {
-                name: file_name(&result.output),
-                bytes: result.size_bytes,
-                output: result.output.clone(),
-                short: result.short_of.map(|_| early(result.stopped)),
+            JobEvent::Done { id, result } => self.forget(&id.to_string()).map(|source| {
+                let ready = Outcome::Ready {
+                    name: file_name(&result.output),
+                    bytes: result.size_bytes,
+                    output: result.output.clone(),
+                    short: result.short_of.map(|_| early(result.stopped)),
+                };
+                (source, ready)
             }),
-            JobEvent::Failed { id, .. } => {
-                self.forget(&id.to_string()).map(|source| Outcome::Failed { name: file_name(&source) })
-            }
+            JobEvent::Failed { id, .. } => self.forget(&id.to_string()).map(|source| {
+                let failed = Outcome::Failed { name: file_name(&source) };
+                (source, failed)
+            }),
             JobEvent::Canceled { id } => {
                 self.forget(&id.to_string());
                 None
             }
             _ => None,
         };
-        let Some(outcome) = finished else { return };
-        if !wanted() || window_in_front(app) {
+        let Some((source, outcome)) = finished else { return };
+        if !wanted() || window_in_front(app) || !self.is_news(source, &outcome) {
             return;
         }
         self.held.lock().expect("held lock").push(outcome);
@@ -110,6 +117,18 @@ impl Notices {
     pub fn pile(self: &Arc<Self>, app: &AppHandle) {
         self.pile.store(true, Ordering::SeqCst);
         self.flush_when_free(app);
+    }
+
+    /// Whether to say it: a clip's failure is said once.
+    fn is_news(&self, source: PathBuf, outcome: &Outcome) -> bool {
+        let mut failed = self.failed.lock().expect("failed lock");
+        match outcome {
+            Outcome::Failed { .. } => failed.insert(source),
+            Outcome::Ready { .. } => {
+                failed.remove(&source);
+                true
+            }
+        }
     }
 
     fn forget(&self, id: &str) -> Option<PathBuf> {
@@ -419,6 +438,18 @@ mod tests {
             let text = "8.00 MB. The video may be damaged. Open Sub20 to see it.";
             assert_eq!(said(&[clip]), (title.into(), text.into()));
         }
+    }
+
+    #[test]
+    fn a_clip_that_fails_again_is_not_said_again() {
+        let notices = Notices::default();
+        let clip = || PathBuf::from("/clips/clip.mp4");
+        let failed = Outcome::Failed { name: "clip.mp4".into() };
+        assert!(notices.is_news(clip(), &failed));
+        assert!(!notices.is_news(clip(), &failed));
+        assert!(notices.is_news(PathBuf::from("/clips/other.mp4"), &failed));
+        assert!(notices.is_news(clip(), &ready("clip-20mb.mp4", 18.0)), "that it worked in the end is said");
+        assert!(notices.is_news(clip(), &failed), "a later clip of the same name");
     }
 
     #[test]

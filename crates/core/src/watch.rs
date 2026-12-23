@@ -8,14 +8,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
-use crate::engine::{looks_generated, Engine, CANCELED};
+use crate::engine::{looks_generated, Engine, Failure, CANCELED};
 use crate::history;
 use crate::job::{JobSpec, Origin};
 use crate::settings::{write_atomic, Existing, Originals, OutputMode, WatchSettings};
@@ -178,6 +178,13 @@ struct Shared {
     /// compresses them; left alone until then, so a Cancel all sticks. A
     /// resume counts as a start and clears it.
     canceled: Mutex<HashMap<String, Fingerprint>>,
+    /// Clips that failed for a reason that passes (`Failure::passes`: a full
+    /// disk, an absent drive), in the state they were in. Never saved, so the
+    /// next start tries them again, as a reload does; left alone until then.
+    stuck: Mutex<HashMap<String, Fingerprint>>,
+    /// Reloads so far. A clip in line during one fails by the settings before
+    /// it, so it is new again rather than `stuck`. Raised with `stuck` locked.
+    reloads: AtomicU32,
     /// The pile held at launch (keys), while the question is open.
     held: Mutex<Option<HashSet<String>>>,
     hand: Hand,
@@ -210,6 +217,8 @@ impl Watcher {
                 status: Mutex::new(WatchStatus::default()),
                 in_flight: Mutex::new(HashSet::new()),
                 canceled: Mutex::new(HashMap::new()),
+                stuck: Mutex::new(HashMap::new()),
+                reloads: AtomicU32::new(0),
                 held: Mutex::new(None),
                 hand,
             }),
@@ -247,7 +256,8 @@ impl Watcher {
     }
 
     /// Stops the current scan loop and starts a new one if the settings ask
-    /// for it. Must be called from within a Tokio runtime.
+    /// for it. Clips that failed for a reason that passes are tried again.
+    /// Must be called from within a Tokio runtime.
     pub fn reload(&self) {
         if let Some(stop) = self.stop.lock().expect("stop lock").take() {
             let _ = stop.send(true);
@@ -260,6 +270,11 @@ impl Watcher {
         let paused = self.paused.load(Ordering::SeqCst);
         // A pause keeps the question for the first scan after it.
         let ask = !paused && self.launched.swap(false, Ordering::SeqCst);
+        let retried = {
+            let mut stuck = self.shared.stuck.lock().expect("stuck lock");
+            self.shared.reloads.fetch_add(1, Ordering::SeqCst);
+            std::mem::take(&mut *stuck).len() as u32
+        };
         let mut status = self.shared.status.lock().expect("status lock");
         // A question about a pile stays open while the folder stays the same.
         let mut held = self.shared.held.lock().expect("held lock");
@@ -270,7 +285,7 @@ impl Watcher {
         drop(held);
         *status = WatchStatus {
             done: status.done,
-            failed: status.failed,
+            failed: status.failed.saturating_sub(retried),
             benched: status.benched,
             waiting,
             // Jobs outlive a reload, and a paused watch runs no scan to count them.
@@ -450,7 +465,9 @@ fn scan(
         if shared.in_flight.lock().expect("flight lock").contains(&k) {
             continue;
         }
-        if shared.canceled.lock().expect("canceled lock").get(&k) == Some(&print) {
+        if shared.canceled.lock().expect("canceled lock").get(&k) == Some(&print)
+            || shared.stuck.lock().expect("stuck lock").get(&k) == Some(&print)
+        {
             continue;
         }
         match settling.get(&k) {
@@ -518,6 +535,7 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
         OutputMode::SameFolder | OutputMode::Replace => None,
     };
     shared.in_flight.lock().expect("flight lock").insert(k.clone());
+    let reloads = shared.reloads.load(Ordering::SeqCst);
     let (_, outcome) = shared.engine.submit_and_wait(JobSpec {
         input: path.clone(),
         trim: None,
@@ -531,8 +549,9 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
     let shared = shared.clone();
     let originals = config.originals;
     tokio::spawn(async move {
-        let result = outcome.await.unwrap_or_else(|_| Err("the job was dropped".into()));
-        if matches!(&result, Err(reason) if reason == CANCELED) {
+        let result =
+            outcome.await.unwrap_or_else(|_| Err(Failure { message: "the job was dropped".into(), passes: false }));
+        if matches!(&result, Err(failure) if failure.message == CANCELED) {
             // Not a failure: recorded as one, the clip would never be compressed.
             shared.canceled.lock().expect("canceled lock").insert(k.clone(), print);
             shared.in_flight.lock().expect("flight lock").remove(&k);
@@ -540,7 +559,6 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
             status.in_progress = shared.in_flight.lock().expect("flight lock").len() as u32;
             return;
         }
-        shared.in_flight.lock().expect("flight lock").remove(&k);
         let outcome = match &result {
             // Cut short by its source: the original stays, as it holds more.
             Ok(result) if originals == Originals::Delete && result.short_of.is_some() => Outcome::Done,
@@ -551,19 +569,29 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
                 }
                 Outcome::Done
             }
-            Err(reason) => {
-                log::warn!("folder watch could not compress {}: {reason}", path.display());
+            Err(failure) => {
+                log::warn!("folder watch could not compress {}: {failure}", path.display());
                 Outcome::Failed
             }
         };
-        {
+        let mut again = false;
+        if matches!(&result, Err(failure) if failure.passes) {
+            let mut stuck = shared.stuck.lock().expect("stuck lock");
+            again = shared.reloads.load(Ordering::SeqCst) != reloads;
+            if !again {
+                stuck.insert(k.clone(), print);
+            }
+        } else {
             let mut memory = shared.memory.lock().expect("memory lock");
-            memory.files.insert(k, Seen { print, outcome });
+            memory.files.insert(k.clone(), Seen { print, outcome });
             save(&shared, &memory);
         }
+        // Only now, so no scan finds the clip neither in progress nor handled.
+        shared.in_flight.lock().expect("flight lock").remove(&k);
         let mut status = shared.status.lock().expect("status lock");
         match outcome {
             Outcome::Done => status.done += 1,
+            _ if again => {}
             _ => status.failed += 1,
         }
         status.in_progress = shared.in_flight.lock().expect("flight lock").len() as u32;

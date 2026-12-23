@@ -120,7 +120,18 @@ async fn canceled(cancel: &mut watch::Receiver<bool>) {
 /// Moves a file to the system's bin. The one way an original ever goes.
 type Bin = Box<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
 
-type Waiter = oneshot::Sender<std::result::Result<JobResult, String>>;
+/// Why a waiter got no result.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct Failure {
+    /// What the window shows, or [`CANCELED`].
+    pub message: String,
+    /// The same video can work later (`advice::passes`).
+    pub passes: bool,
+}
+
+type Outcome = std::result::Result<JobResult, Failure>;
+type Waiter = oneshot::Sender<Outcome>;
 
 struct Inner {
     settings: Arc<SettingsStore>,
@@ -337,7 +348,7 @@ impl Engine {
     }
 
     /// Adds a job and also returns a receiver for its outcome.
-    pub fn submit_and_wait(&self, spec: JobSpec) -> (JobId, oneshot::Receiver<std::result::Result<JobResult, String>>) {
+    pub fn submit_and_wait(&self, spec: JobSpec) -> (JobId, oneshot::Receiver<Outcome>) {
         let (tx, rx) = oneshot::channel();
         (self.start(spec, Some(tx)), rx)
     }
@@ -362,19 +373,20 @@ impl Engine {
                 }
                 Err(Error::Canceled) => {
                     engine.inner.sink.emit(JobEvent::Canceled { id: job_id });
-                    Err(CANCELED.to_string())
+                    Err(Failure { message: CANCELED.to_string(), passes: true })
                 }
                 Err(error) => {
                     let out_dir = match &spec.output_dir {
                         Some(dir) => dir.clone(),
                         None => spec.input.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(".")),
                     };
-                    let message = crate::advice::explain(
-                        &error,
-                        &crate::advice::Situation { input: &spec.input, out_dir: &out_dir },
-                    );
-                    engine.inner.sink.emit(JobEvent::Failed { id: job_id, error: message.clone() });
-                    Err(message)
+                    let at = crate::advice::Situation { input: &spec.input, out_dir: &out_dir };
+                    let failure = Failure {
+                        message: crate::advice::explain(&error, &at),
+                        passes: crate::advice::passes(&error, &at),
+                    };
+                    engine.inner.sink.emit(JobEvent::Failed { id: job_id, error: failure.message.clone() });
+                    Err(failure)
                 }
             };
             if let Some(waiter) = waiter {
