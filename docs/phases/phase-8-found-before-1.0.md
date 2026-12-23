@@ -1,12 +1,12 @@
 # Phase 8: Found before 1.0
 
-**Status:** see `PLAN.md`. **T1 and T2 are done; T3, T4 and T5 are proposed.** **Runs before Phase 4's release (P4-T7)**, out of number order. **Depends on:** none. **Read first:** `CLAUDE.md`, [`../critique/before-1.0.md`](../critique/before-1.0.md)
+**Status:** see `PLAN.md`. **T1 and T2 are done, T5 started 2026-12-23 (owner); T3 and T4 are proposed.** **Runs before Phase 4's release (P4-T7)**, out of number order. **Depends on:** none. **Read first:** `CLAUDE.md`, [`../critique/before-1.0.md`](../critique/before-1.0.md)
 
 ## Goal
 The two faults the December critique reproduced are fixed before 1.0, and the guidance the agents work from is true. Serves priorities 1 and 2.
 
 ## In scope
-The five tasks below. T1 and T2 are for 1.0, and so is T5 if the owner takes it. T3 is for 1.0 only if its check fails in time. T4 holds nothing.
+The five tasks below. T1 and T2 are for 1.0, and so is T5. T3 is for 1.0 only if its check fails in time. T4 holds nothing.
 
 ## Out of scope
 New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite beyond T1's half (Phase 5).
@@ -97,7 +97,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 **Acceptance.** Automated: `check`; a script run once that shows every line of the old file is in one of the new ones, apart from the corrections; the root file under 30 KB. Manual: none.
 
 ### P8-T5: A trimmed .ts keeps its first seconds of picture
-**Depends on:** none. **Model:** Opus. **Proposed 2026-12-23,** found by P8-T2.
+**Depends on:** none. **Model:** Opus. Found by P8-T2.
 
 **Reproduced** (2026-12-23, plain FFmpeg 9.0.2): a 15 s H.264 `.ts` with a keyframe every 3 s, trimmed from 4 s for 6 s the way `command.rs` does it (`-ss` before `-i`), has no picture for its first 2.0 s: 119 frames of 180, under whole sound. The same video as an MP4 is right. The seek lands past the keyframe it needs, and what comes before the next one can't be decoded. Nothing is said, so with Replace the original goes to the bin. P8-T2 compares only where tracks end, so it doesn't see this.
 
