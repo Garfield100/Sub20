@@ -30,7 +30,7 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on U
 | 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
 | 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
 | 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | done (0.9.7 published 2026-12-22; T2 has an optional check on a real iPhone clip) |
-| 8 | Found before 1.0: the two faults the December critique reproduced, one Discord check, CLAUDE.md made true. Runs before P4-T7 | in progress: T1 and T2 started 2026-12-22; T3 and T4 proposed |
+| 8 | Found before 1.0: the two faults the December critique reproduced, one Discord check, CLAUDE.md made true. Runs before P4-T7 | in progress: T1 and T2 done 2026-12-22, in no release yet; T3, T4 and T5 proposed |
 | 5 | Lite past its gate (plan 4) | not started; T1 and T2 written (2026-12-22) for the idle weeks before 1.0, proposed |
 | 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
@@ -66,8 +66,8 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md). Ph
 
 ## Open questions
 From the critique of 2026-12-22 ([`docs/critique/before-1.0.md`](docs/critique/before-1.0.md)). Nothing here is decided; each has a recommendation.
-1. **The rest of Phase 8?** T3 is the shipped AV1 profile, after its Discord check. T4 moves most of `CLAUDE.md` into files per folder, which changes what every session loads. *Yes to both.*
-2. **Does 1.0 wait for T1 and T2 if they are late?** The rule that holds 1.0 names crashes, lost files and the limit: T2 arguably falls under it, T1 doesn't. *Yes; they should land well before.*
+1. **P8-T3 and P8-T4?** T3 is the shipped AV1 profile, after its Discord check. T4 moves most of `CLAUDE.md` into files per folder, which changes what every session loads. *Yes to both.*
+2. **P8-T5 before 0.9.8?** Trimming a `.ts` recording can lose the first seconds of picture without a word, and Replace then bins the original (reproduced 2026-12-23). *Yes, then tag 0.9.8.*
 3. **Y4dd/Sub20#9,** an optional constant-quality first try: the owner answers on the pull request first.
 4. **Drop P4-T8,** the site's design round? Its gate's scripts are gone, and all 13 pages were checked on 21 December. *Yes.*
 5. **Close P6-T2** as "not tried on a real iPhone clip"? Its must-pass check may never get a clip, and an open one holds later phases back. *Yes; a clip that turns up becomes a bug report or nothing.*

@@ -14,6 +14,9 @@ What changed in each release. The format follows
   is no longer replaced or put in the Recycle Bin after compressing. The
   part that can be read is saved, and Sub20 says how much is missing. If
   none can, the job fails instead of saving an empty video.
+- The same goes for a video whose picture stops while its sound goes on, or
+  the other way round. A muted clip whose sound ran on is no longer said to
+  end early.
 - When the disk is full, or the video or the results folder is gone, Sub20
   says so at once instead of trying again on the processor first.
 - With two or more sound tracks, one that starts late or has a gap is now
