@@ -21,7 +21,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - **After 0.9.7:** nobody has run these fixes outside this machine and CI. They aim for a 0.9.8 before 10 January.
 - **Check budget:** about 3 of 30 minutes (T3).
 
-### P8-T1: Mixed sound tracks keep their time
+### P8-T1: Mixed sound tracks keep their time [done 2026-12-22]
 **Depends on:** none. **Model:** Opus.
 
 **Reproduced** (2026-12-22, default settings): with two sound tracks, a second one that starts 3 s in comes out 3 s early, and so does what follows a 3 s hole in it. The app and Lite both do it. In Lite the other tracks also stop when the first one ends. One track alone is right.
@@ -33,6 +33,16 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 **Test clips:** FFmpeg makes them. `-itsoffset 3` before the second track gives the late start, `-bsf:a:1 "noise=drop='between(pts*tb,3,6)'"` on a copy into MKV gives the hole, and a 4 s first track the early end. A one-second beep on the second track, found with `silencedetect`, says where it landed.
 
 **Acceptance.** Automated: an e2e encode of the first two clips, whole and trimmed, with the beep within 0.1 s of its place; Lite's half through a unit seam in `mix.test.ts` for all three (P5-T2 adds the real encode). Manual: none.
+
+**Built:** 2026-12-22.
+- **App:** the filter as tried, on every mixed track (`command::audio_input`), so sound-only results get it too. An ordinary clip whose tracks start at 0 mixes to the same samples as before; trimmed, a 44.1 kHz track differs by a fraction of a sample. A track that really starts 2 ms late now does. FFmpeg's own rule leaves a sound within 0.1 s of its time alone. It makes a late start's silence in one piece, 1.6 GB for a track that starts an hour in (a `shortcut:` comment says so).
+- **The samples' own timestamps don't show a hole in Lite,** so padding by them couldn't work. Chromium's decoder counts time from the first packet it is given: the samples of the test clip's second track ran on to 9.0 s without a gap, and its packets to 12.0 s. `mix.ts` follows the packets beside the decoder (`inTime`), and starts decoding again once holes add up to 0.1 s, one large or several small (the review's find: twenty of 60 ms came out over a second early). That also covers a hole in an MP4, where the packet before it is stated to last through it.
+- **The mix no longer goes through `process`,** which is never told that the first track is over. Every track is decoded and mixed in `mix.ts`, and the mix goes into the file beside a `composable` conversion of the picture alone, a second at a time and in step with it, so neither piles up in memory. This changed `fit.ts`, which the brief didn't name. A clip with one track, or with mixing off, takes the path it had.
+- **The picture and the mix share one start:** the trim's, else the file's first timestamp. An MPEG-TS clip begins at 1.4 s, and counted from 0 its extra tracks would now be that late. Trimmed, its sound was 0.4 s early before, and is right now.
+- **5.1 is folded down in `mix.ts`,** because the first track no longer gets Mediabunny's. A 5.1 track that wasn't the first used to lose its centre and surrounds.
+- **Measured** with the real `fit` in headless Edge, whole and trimmed by a second: a beep on the second track that starts late (MP4), with a hole (MKV and MP4), on a first track that does either, after a first track that ends at 4 s, with small holes that add up, and in ordinary MP4, MKV and TS clips. All landed within 0.05 s. Cancelling half-way or after the picture was finished, and a sound track that can't be decoded, left no file, encoder or decoder behind, and three minutes of 360p took as long as before (9 and 10 s, twice each).
+- **Not fixed: one track alone with a hole, in Lite.** The app is right there; Lite plays what follows 3 s early, for the same decoder reason, through Mediabunny's own path. It was so before, and the critique's "one track alone keeps its time" holds for the app only.
+- **Tests:** `mixed_tracks_keep_their_time` (e2e) fails without the filter. `mix.test.ts` decodes its made-up tracks the way Chromium does, holes hidden.
 
 ### P8-T2: A picture that stops under its sound counts as short
 **Depends on:** none. **Model:** Opus.

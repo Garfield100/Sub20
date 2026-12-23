@@ -800,6 +800,76 @@ async fn a_microphone_on_its_own_track_is_mixed_in() {
     assert!(loudest < -60.0, "only the silent first track should be kept, loudest sample {loudest} dB");
 }
 
+/// When the one second of sound in a file's track `track` begins and ends, in seconds.
+async fn heard_at(tools: &Tools, path: &Path, track: usize) -> (f64, f64) {
+    let mut cmd = tools.ffmpeg();
+    // Silence for every moment the track has none, or `silencedetect` counts only what is there.
+    cmd.args(["-hide_banner", "-i"]).arg(path).args(["-map", &format!("0:a:{track}")]).args([
+        "-af",
+        "aresample=async=1:first_pts=0,silencedetect=n=-40dB:d=0.3",
+        "-f",
+        "null",
+        "-",
+    ]);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap().stderr;
+    let times = |label: &str| -> Vec<f64> {
+        out.lines().filter_map(|l| l.split_once(label)?.1.split_whitespace().next()?.parse().ok()).collect()
+    };
+    // Silence, the sound, silence again.
+    let (starts, ends) = (times("silence_start: "), times("silence_end: "));
+    assert!(starts.len() == 2 && !ends.is_empty(), "one sound in the middle: {starts:?}, {ends:?}");
+    (ends[0], starts[1])
+}
+
+/// `amix` joins what each track holds, whenever it was meant to play: a track
+/// that started 3 s in, or had a 3 s hole, came out 3 s early.
+#[tokio::test(flavor = "multi_thread")]
+async fn mixed_tracks_keep_their_time() {
+    let Some(b) = bench().await else { return };
+    // Both have a silent first track and a second with one beep: in `late` it
+    // starts 3 s in, in `hole` it has no packets from 3 to 6 s.
+    let make = |inputs: [&str; 2], out: &str| {
+        let mut cmd = b.tools.ffmpeg();
+        cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12"])
+            .args(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000:d=12"])
+            .args(["-itsoffset", inputs[0], "-f", "lavfi", "-i", inputs[1]])
+            .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+            .args(["-pix_fmt", "yuv420p", "-c:a", "aac"])
+            .arg(b.root.join(out));
+        cmd
+    };
+    let mut punch = b.tools.ffmpeg();
+    punch
+        .args(["-y", "-loglevel", "error", "-i"])
+        .arg(b.root.join("whole.mkv"))
+        .args(["-map", "0", "-c", "copy", "-bsf:a:1", "noise=drop='between(pts*tb,3,6)'"])
+        .arg(b.root.join("hole.mkv"));
+    for mut cmd in [
+        make(["3", "aevalsrc='0.5*sin(2*PI*880*t)*between(t,2,3)':s=48000:d=9"], "late.mp4"),
+        make(["0", "aevalsrc='0.5*sin(2*PI*880*t)*between(t,8,9)':s=48000:d=12"], "whole.mkv"),
+        punch,
+    ] {
+        let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+        assert!(out.ok, "could not make the clip: {}", out.stderr);
+    }
+
+    let options = EncodeOptions { target_mb: 2.0, encoder: Some("libx264".into()), ..Default::default() };
+    let near = |(from, to): (f64, f64), at: f64| (from - at).abs() < 0.1 && (to - at - 1.0).abs() < 0.1;
+    for (name, at) in [("late.mp4", 5.0), ("hole.mkv", 8.0)] {
+        let input = b.root.join(name);
+        let source = heard_at(&b.tools, &input, 1).await;
+        assert!(near(source, at), "{name}: the source's beep is at {at} s: {source:?}");
+        for trim in [None, Some(Trim { start: 1.0, end: 11.0 })] {
+            let at = at - trim.map_or(0.0, |t| t.start);
+            let job = JobSpec { trim, ..spec(&input, options.clone()) };
+            let (_, done) = b.engine.submit_and_wait(job);
+            let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}: {e}"));
+            let heard = heard_at(&b.tools, &result.output, 0).await;
+            assert!(near(heard, at), "{name}, trim {trim:?}: the beep belongs at {at} s: {heard:?}");
+        }
+    }
+}
+
 /// A MOV with two tones on two tracks, of which FFmpeg has no decoder for
 /// those in `unreadable`: made as AAC, then renamed to `apac`, a spatial
 /// format of Apple's.
