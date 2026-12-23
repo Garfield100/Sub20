@@ -228,12 +228,12 @@ Only if you have them:
 ## 9. Sub20 Lite, in a browser
 
 Sub20 Lite is the same app in a web page, encoding on your browser's own
-graphics card, with nothing uploaded. The owner will send its address once
-it is online. This part works on a phone as well as a computer and takes
-about ten minutes; what matters most is whether every result stays under
-the size.
+graphics card, with nothing uploaded. It is at
+<https://y4dd.github.io/Sub20/app/>. This part works on a phone as well as a
+computer and takes about ten minutes; what matters most is whether every
+result stays under the size.
 
-1. Open the address in the browser you normally use: Chrome, Edge, Firefox
+1. Open that address in the browser you normally use: Chrome, Edge, Firefox
    or Safari, on a computer, an Android phone or an iPhone.
    *Expected:* the yellow bracket, saying **Choose videos** on a phone or
    **Drop videos here** on a computer. If it says **This browser can't do

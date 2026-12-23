@@ -44,7 +44,7 @@ All from your machine: Windows 11, RTX 5070 Ti laptop GPU, FFmpeg 9.0.2. "Record
 | A generated hour of 1080p60 with two sound tracks, at 500 MB | 481 MB in about 160 s, two runs | Record, "An hour-long recording" (9 December 2026) |
 | Memory with an empty list | Sub20's own process 7 MB; WebView2, which draws the window, 214 MB | Record, "Performance (P1-T2)" |
 
-The write-up has the method in full: `https://y4dd.github.io/Sub20/exact-file-size/` (live once 0.9.7 is published).
+The write-up has the method in full: `https://y4dd.github.io/Sub20/exact-file-size/` (live).
 
 ## What hasn't been tried, worth saying first
 
