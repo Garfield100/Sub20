@@ -17,6 +17,17 @@ export interface Attempt {
   quantizer?: number;
 }
 
+/** A CQ conversion stopped after its output crossed the size ceiling. */
+export class ConstantQualityMiss extends Error {
+  readonly bytes: number;
+
+  constructor(bytes: number) {
+    super(`Constant-quality attempt wrote ${bytes} bytes, over the size ceiling.`);
+    this.name = "ConstantQualityMiss";
+    this.bytes = bytes;
+  }
+}
+
 /** One attempt's file, and how to delete it. */
 export interface Made {
   blob: { size: number };
@@ -123,8 +134,26 @@ export async function tryToFit<M extends Made>(tries: Tries<M>): Promise<Tried<M
         made = await encode(n, videoKbps, quantizer);
       } catch (error) {
         if (quantizer === undefined) throw error;
-        notes.push("Constant-quality encoding failed; trying normal size fitting.");
-        videoKbps = tries.videoKbps;
+        if (error instanceof ConstantQualityMiss) {
+          // The encoder cleaned up its partial output. Record the bytes it
+          // observed so this is a real miss, not a generic encode failure.
+          made = null;
+          await over?.drop();
+          const size = error.bytes;
+          attempts.push({
+            videoKbps,
+            bytes: size,
+            seconds: (performance.now() - began) / 1000,
+            quantizer,
+          });
+          const overPercent = (size / target - 1) * 100;
+          notes.push(`Constant-quality result was ${overPercent.toFixed(1)}% over the limit; trying normal size fitting.`);
+          videoKbps = tries.videoKbps;
+          onRetry?.(n + 1, overPercent, videoKbps);
+        } else {
+          notes.push("Constant-quality encoding failed; trying normal size fitting.");
+          videoKbps = tries.videoKbps;
+        }
         continue;
       }
       // An attempt that came out over is never kept.

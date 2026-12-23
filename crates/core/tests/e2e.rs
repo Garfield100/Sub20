@@ -739,26 +739,122 @@ async fn constant_quality_miss_falls_back_to_normal_size_fitting() {
     let input = b.root.join("cq.mp4");
     make_source(&b.tools, &input, 4, "854x480").await;
     let options = EncodeOptions {
-        target_mb: 0.5,
+        target_mb: 0.25,
         encoder: Some("libx264".into()),
         effort: Effort::P1,
-        cq: Some(0),
+        audio: AudioChoice::None,
+        auto_resolution: false,
+        cq: Some(1),
         ..Default::default()
     };
+    // This case exercises the target ceiling, not the lower source cap.
+    let info = probe::probe(&b.tools, &input).await.unwrap();
+    let planned = plan::plan(&info, None, &options).unwrap();
+    let shown = planned.for_encoder(encoders::find("libx264").unwrap(), &info);
+    assert_eq!(shown.video_kbps, planned.video_kbps, "the test source triggered the cap");
+    assert_eq!(shown.expected_bytes, planned.target_bytes.unwrap());
+
     let (id, done) = b.engine.submit_and_wait(spec(&input, options));
     let result = done.await.unwrap().expect("the normal fallback should fit");
-    assert!(result.size_bytes <= MB / 2, "{} bytes is over 0.5 MB", result.size_bytes);
+    assert!(result.size_bytes <= MB / 4, "{} bytes is over 0.25 MB", result.size_bytes);
     assert!(result.attempts >= 2, "the CQ miss was not followed by another encode");
     let events = b.events.all();
     assert!(events.iter().any(|event| matches!(
         event,
         JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Trying constant quality")
     )));
-    assert!(events.iter().any(|event| matches!(
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            JobEvent::Log { id: event_id, line }
+                if event_id == &id
+                    && line.contains("Constant-quality result was")
+                    && line.contains("over the limit. Trying normal size fitting.")
+        )),
+        "the over-limit branch itself did not log: {events:#?}"
+    );
+    assert!(!events.iter().any(|event| matches!(
         event,
-        JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Trying normal size fitting")
+        JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("Constant-quality encoding failed")
     )));
     assert!(events.iter().any(|event| matches!(event, JobEvent::Retry { id: event_id, .. } if event_id == &id)));
+    no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn constant_quality_ceiling_stops_the_attempt_early() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("cq-ceiling.mp4");
+    make_source(&b.tools, &input, 8, "1280x720").await;
+    let options = EncodeOptions {
+        target_mb: 1.0,
+        encoder: Some("libx264".into()),
+        effort: Effort::P1,
+        auto_resolution: false,
+        cq: Some(1),
+        ..Default::default()
+    };
+    let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+    let result = done.await.unwrap().expect("the normal fallback should fit");
+    assert!(result.size_bytes <= MB, "{} bytes is over 1 MB", result.size_bytes);
+    assert!(result.attempts >= 2, "the stopped CQ attempt was not followed by another encode");
+    let info = probe::probe(&b.tools, &result.output).await.unwrap();
+    assert!((info.duration - 8.0).abs() < 0.3, "a truncated CQ result was saved: {}", info.duration);
+    let events = b.events.all();
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            JobEvent::Log { id: event_id, line } if event_id == &id && line.contains("so FFmpeg was stopped")
+        )),
+        "the CQ attempt was not stopped at its ceiling: {events:#?}"
+    );
+    no_leftovers(&b.root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn constant_quality_source_cap_uses_the_lower_ceiling() {
+    let Some(b) = bench().await else { return };
+    let input = b.root.join("cq-source-cap.mp4");
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=6,noise=alls=20:allf=t"])
+        .args(["-c:v", "libx264", "-preset", "veryfast", "-b:v", "1500k", "-maxrate", "1500k", "-bufsize", "1500k"])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&input);
+    let made = ffmpeg::run(&mut cmd, Duration::from_secs(300)).await.unwrap();
+    assert!(made.ok, "could not make the test video: {}", made.stderr);
+
+    let source = probe::probe(&b.tools, &input).await.unwrap();
+    let limit = source.size_bytes * 8;
+    let options = EncodeOptions {
+        target_mb: limit as f64 / MB as f64,
+        encoder: Some("libx264".into()),
+        effort: Effort::P1,
+        cq: Some(20),
+        ..Default::default()
+    };
+    let planned = plan::plan(&source, None, &options).unwrap();
+    let shown = planned.for_encoder(encoders::find("libx264").unwrap(), &source);
+    assert!(shown.video_kbps < planned.video_kbps, "the test source did not trigger the cap");
+    assert!(shown.expected_bytes < planned.target_bytes.unwrap(), "the cap did not lower the ceiling");
+
+    let (id, done) = b.engine.submit_and_wait(spec(&input, options));
+    let result = done.await.unwrap().expect("the normal capped fallback should fit");
+    assert!(result.size_bytes <= limit, "{} bytes is over the target", result.size_bytes);
+    assert!(result.attempts >= 2, "a CQ result over the source cap was kept");
+    let events = b.events.all();
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            JobEvent::Log { id: event_id, line }
+                if event_id == &id && line.contains("larger than the source needs")
+        )),
+        "the source-cap miss did not log: {events:#?}"
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        JobEvent::Log { id: event_id, line }
+            if event_id == &id && line.contains("Constant-quality result was") && line.contains("over the limit")
+    )));
     no_leftovers(&b.root);
 }
 

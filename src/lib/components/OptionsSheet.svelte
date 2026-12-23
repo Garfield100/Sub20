@@ -2,7 +2,7 @@
   // How the videos are compressed. Everything here applies to the whole list.
   import { app, backend } from "../app.svelte";
   import { engineOf, CODEC_LABEL } from "../format";
-  import { DEFAULT_CQ, parkCq, selectedEncoder } from "../cq";
+  import { DEFAULT_CQ, MAX_CQ, MIN_CQ, clampCq, parkCq, selectedEncoder } from "../cq";
   import type { Codec, Effort, EncoderStatus } from "../types";
   import Segmented from "./Segmented.svelte";
   import Sheet from "./Sheet.svelte";
@@ -64,7 +64,7 @@
     return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : null;
   };
 
-  const cqValue = $derived(o.cq ?? o.cqValue ?? DEFAULT_CQ);
+  const cqValue = $derived(clampCq(o.cq ?? o.cqValue ?? DEFAULT_CQ));
   const cqUnavailable = $derived(!!o.videoKbps || o.audioOnly);
   const cqUnsupported = $derived(chosen !== null && !chosen.supportsCq);
   const cqDisabled = $derived(cqUnavailable || cqUnsupported);
@@ -79,7 +79,7 @@
   }
 
   function setCqValue(value: number) {
-    if (cqDisabled || !Number.isInteger(value) || value < 0 || value > 51) return;
+    if (cqDisabled || !Number.isInteger(value) || value < MIN_CQ || value > MAX_CQ) return;
     o.cqValue = value;
     if (o.cq !== null) o.cq = value;
   }
@@ -321,8 +321,8 @@
             <input
               id="opt-cq"
               type="range"
-              min="0"
-              max="51"
+              min={MIN_CQ}
+              max={MAX_CQ}
               step="1"
               value={cqValue}
               disabled={cqDisabled}
@@ -333,7 +333,7 @@
             <output for="opt-cq" aria-hidden="true">CQ {cqValue}</output>
           </div>
           <p id="cq-note" class="note">
-            Lower CQ/CRF values mean better quality (0–51; 20 by default). An over-limit result falls back to normal size fitting.
+            Lower CQ/CRF values mean better quality ({MIN_CQ}–{MAX_CQ}; 20 by default). A result over its size ceiling falls back to normal size fitting.
             {#if cqUnavailable}
               Fixed bitrate and sound-only jobs ignore CQ; your value is kept but the attempt is off.
             {:else if cqUnsupported}

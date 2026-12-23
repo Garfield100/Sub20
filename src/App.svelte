@@ -2,7 +2,7 @@
   import { tick, untrack } from "svelte";
   import { app } from "./lib/app.svelte";
   import { baseName, plural } from "./lib/format";
-  import { normalizeCq, syncCqCapability } from "./lib/cq";
+  import { normalizeCq } from "./lib/cq";
   import ClipRail from "./lib/components/ClipRail.svelte";
   import Dock from "./lib/components/Dock.svelte";
   import DropStage from "./lib/components/DropStage.svelte";
@@ -20,10 +20,9 @@
   void app.init();
 
   // Any change to the options changes what every clip will come out as. Keep
-  // the saved CQ value, and park attempts a mode or encoder cannot perform.
+  // the saved CQ value, and park attempts a mode cannot perform.
   $effect(() => {
     normalizeCq(app.options);
-    syncCqCapability(app.options, app.report, new Set(app.settings?.disabledEncoders ?? []));
     JSON.stringify(app.options);
     untrack(() => app.replanAll());
   });

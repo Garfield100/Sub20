@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { MediaInfo, Plan } from "../types";
-import { onTheGpu, placeOnGpu, refuseOver, tryToFit, type Made } from "./attempts.ts";
+import { ConstantQualityMiss, onTheGpu, placeOnGpu, refuseOver, tryToFit, type Made } from "./attempts.ts";
 
 const TARGET = 1000;
 const DURATION = 10;
@@ -90,6 +90,38 @@ describe("tryToFit", () => {
     assert.deepEqual(fake.dropped, [0, 1, 2]);
     assert.equal(result.attempts.length, 4);
     assert.match(result.notes[0], /Constant-quality result/);
+  });
+
+  it("records a canceled constant-quality miss and keeps the full normal budget", async () => {
+    const fake = encoder([1250, 1200, 1100, 900]);
+    const rule = planner([800, 600]);
+    const retries: [number, number, number][] = [];
+    const tried = tryToFit({
+      videoKbps: 1000,
+      quantizer: 23,
+      target: TARGET,
+      duration: DURATION,
+      planner: rule,
+      encode: async (attempt, videoKbps, quantizer) => {
+        const file = await fake.encode(attempt, videoKbps, quantizer);
+        if (attempt === 0) {
+          // The real encoder removes its partial output before throwing.
+          await file.drop();
+          throw new ConstantQualityMiss(file.blob.size);
+        }
+        return file;
+      },
+      onRetry: (attempt, overPercent, videoKbps) => retries.push([attempt, overPercent, videoKbps]),
+    });
+    const result = await tried;
+    assert.equal(result.under, true);
+    assert.deepEqual(fake.quantizers, [23, undefined, undefined, undefined]);
+    assert.deepEqual(fake.encoded, [1000, 1000, 800, 600]);
+    assert.deepEqual(result.attempts.map((a) => [a.bytes, a.quantizer]), [[1250, 23], [1200, undefined], [1100, undefined], [900, undefined]]);
+    assert.deepEqual(retries.map(([attempt, over, kbps]) => [attempt, Math.round(over), kbps]), [[1, 25, 1000], [2, 20, 800], [3, 10, 600]]);
+    assert.deepEqual(rule.asked, [[1000, 1200, TARGET, DURATION], [800, 1100, TARGET, DURATION]]);
+    assert.deepEqual(fake.dropped, [0, 1, 2]);
+    assert.match(result.notes[0], /Constant-quality result was 25\.0% over the limit/);
   });
 
   it("counts the limit itself as under, and one byte over as over", async () => {

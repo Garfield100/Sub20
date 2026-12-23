@@ -7,7 +7,7 @@ import type {
   JobResult, MediaInfo, Plan, Quality, Report, Settings, Trim,
 } from "./types";
 import { DESKTOP } from "./types";
-import { DEFAULT_CQ, demoSupportsCq } from "./cq";
+import { DEFAULT_CQ, MAX_CQ, MIN_CQ, demoSupportsCq } from "./cq";
 
 export const DEFAULT_OPTIONS: EncodeOptions = {
   targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
@@ -170,8 +170,8 @@ export function planFor(source: MediaInfo, trim: Trim | null, options: EncodeOpt
   const notes: string[] = [];
   // A fixed bitrate ignores the size: no step-down for the sound, no refusal.
   const fixed = options.videoKbps && options.videoKbps > 0 ? options.videoKbps : null;
-  if (!fixed && options.cq != null && (!Number.isInteger(options.cq) || options.cq < 0 || options.cq > 51)) {
-    throw "constant quality must be between 0 and 51";
+  if (!fixed && options.cq != null && (!Number.isInteger(options.cq) || options.cq < MIN_CQ || options.cq > MAX_CQ)) {
+    throw `constant quality must be between ${MIN_CQ} and ${MAX_CQ}`;
   }
   if (!fixed && audioKbps > total * 0.34) {
     // Opus in MP4 becomes AAC, whose floor is higher.

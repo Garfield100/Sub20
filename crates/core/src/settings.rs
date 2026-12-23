@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::encoders::Codec;
 use crate::error::{Error, IoContext, Result};
-use crate::job::{AudioChoice, Container, Effort, EncodeOptions, MAX_CQ};
+use crate::job::{AudioChoice, Container, Effort, EncodeOptions, MAX_CQ, MIN_CQ};
 
 /// A named set of options.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,8 +192,13 @@ fn tidy_options(options: &mut EncodeOptions) {
     options.audio_kbps = options.audio_kbps.clamp(16, 512);
     options.min_auto_height = options.min_auto_height.clamp(144, 2160);
     options.video_kbps = options.video_kbps.filter(|k| k.is_finite() && *k > 0.0);
-    options.cq = options.cq.filter(|quality| *quality <= MAX_CQ);
-    options.cq_value = options.cq_value.min(MAX_CQ);
+    options.cq_value = options.cq_value.clamp(MIN_CQ, MAX_CQ);
+    // CQ 0 appeared in profiles from the old shared scale. Move that legacy
+    // value to the new minimum; values above the scale remain invalid.
+    options.cq = options
+        .cq
+        .map(|quality| quality.max(MIN_CQ))
+        .filter(|quality| *quality <= MAX_CQ);
     if let Some(quality) = options.cq {
         options.cq_value = quality;
     }
@@ -518,6 +523,19 @@ mod tests {
         settings.tidy();
         assert_eq!(settings.profiles[0].options.cq, Some(31));
         assert_eq!(settings.profiles[0].options.cq_value, 31);
+
+        // Zero was valid on the old shared scale; migrate it to the new minimum.
+        settings.profiles[0].options = serde_json::from_value(serde_json::json!({ "cq": 0 })).unwrap();
+        settings.tidy();
+        assert_eq!(settings.profiles[0].options.cq, Some(MIN_CQ));
+        assert_eq!(settings.profiles[0].options.cq_value, MIN_CQ);
+
+        // A parked slider value is clamped without enabling the attempt.
+        settings.profiles[0].options.cq = None;
+        settings.profiles[0].options.cq_value = 0;
+        settings.tidy();
+        assert_eq!(settings.profiles[0].options.cq, None);
+        assert_eq!(settings.profiles[0].options.cq_value, MIN_CQ);
     }
 
     #[test]

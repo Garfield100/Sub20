@@ -85,13 +85,16 @@ run at a lower priority than what you are doing.
 
 ### Constant quality first
 
-Enable **Options → More → Constant quality** and choose a CQ/CRF value from 0
+Enable **Options → More → Constant quality** and choose a CQ/CRF value from 1
 to 51 (lower is better; 20 is the default) to try one quality-based encode
-before the bitrate planner. A result that fits is kept, even when it is much
-smaller than the limit. An over-limit result is discarded and normal size
-fitting takes over with its full retry budget, so a miss costs an extra encode.
-It is off by default; fixed-bitrate and sound-only jobs ignore it. The normal
-fallback still uses two passes at the top effort setting on x264 and x265.
+before the bitrate planner. Desktop and Lite stop an attempt once it exceeds
+its size ceiling rather than waiting for an arbitrarily large result. On
+desktop, when the source needs less than the target, the plan's lower expected
+size is the ceiling. A result within the ceiling is kept, even when it is much
+smaller than the limit. A miss is discarded and normal size fitting takes over
+with its full retry budget, so a miss costs an extra encode. It is off by
+default; fixed-bitrate and sound-only jobs ignore it. The normal fallback still
+uses two passes at the top effort setting on x264 and x265.
 
 Desktop CQ mappings currently cover x264, x265, SVT-AV1, AOM-AV1, NVENC, and
 H.264/HEVC VAAPI. Other desktop encoders use the normal path directly rather

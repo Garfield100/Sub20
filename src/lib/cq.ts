@@ -1,6 +1,14 @@
 import type { EncodeOptions, EncoderStatus, Report } from "./types";
 
+export const MIN_CQ = 1;
+export const MAX_CQ = 51;
 export const DEFAULT_CQ = 20;
+
+/** Keep a saved or picked value on the shared, nonzero CQ scale. */
+export function clampCq(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_CQ;
+  return Math.min(MAX_CQ, Math.max(MIN_CQ, Math.round(value)));
+}
 
 /** The demo backend mirrors the desktop mapping; real reports carry Rust's answer. */
 const DEMO_CQ_ENCODERS: ReadonlySet<string> = new Set([
@@ -26,25 +34,28 @@ export function selectedEncoder(
 
 /** Fill defaults from older profiles and park CQ in modes that ignore it. */
 export function normalizeCq(options: EncodeOptions): void {
-  options.cqValue = options.cq ?? options.cqValue ?? DEFAULT_CQ;
+  const requested = options.cq;
+  if (requested === null || requested === undefined) {
+    options.cq = null;
+  } else {
+    // CQ 0 was valid in an earlier profile, but zero means different things to
+    // different encoders. Move only that legacy value to the new minimum;
+    // negative, fractional, and above-range values are invalid.
+    const valid = Number.isInteger(requested) && requested >= 0 && requested <= MAX_CQ;
+    options.cq = valid ? clampCq(requested) : null;
+  }
+  options.cqValue = clampCq(options.cq ?? options.cqValue ?? DEFAULT_CQ);
   if (options.videoKbps || options.audioOnly) options.cq = null;
 }
 
 /** Turn off the attempt without forgetting the chosen slider value. */
 export function parkCq(options: EncodeOptions): void {
-  if (options.cq === null) return;
-  options.cqValue = options.cq;
+  if (options.cq === null || options.cq === undefined) {
+    options.cq = null;
+    return;
+  }
+  options.cqValue = clampCq(options.cq);
   options.cq = null;
-}
-
-/** Park CQ when the selected encoder has no confirmed mapping. Unknown reports wait. */
-export function syncCqCapability(
-  options: EncodeOptions,
-  report: Report | null,
-  disabled: ReadonlySet<string>,
-): void {
-  const encoder = selectedEncoder(report, options, disabled);
-  if (encoder && !encoder.supportsCq) parkCq(options);
 }
 
 /** The CQ attempt the plan may advertise now, rather than a saved preference. */
@@ -53,6 +64,11 @@ export function cqAttempt(
   report: Report | null,
   disabled: ReadonlySet<string>,
 ): number | null {
-  if (options.cq === null || options.videoKbps || options.audioOnly) return null;
+  if (
+    options.cq == null || !Number.isInteger(options.cq) || options.cq < MIN_CQ || options.cq > MAX_CQ ||
+    options.videoKbps || options.audioOnly
+  ) {
+    return null;
+  }
   return selectedEncoder(report, options, disabled)?.supportsCq ? options.cq : null;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DEFAULT_CQ, cqAttempt, normalizeCq, parkCq, selectedEncoder, syncCqCapability,
+  DEFAULT_CQ, MAX_CQ, MIN_CQ, clampCq, cqAttempt, normalizeCq, parkCq, selectedEncoder,
 } from "./cq.ts";
 import type { Codec, EncodeOptions, EncoderStatus, Report } from "./types.ts";
 
@@ -41,13 +41,35 @@ test("normalization keeps legacy enabled values and values saved while off", () 
   assert.equal(missing.cqValue, DEFAULT_CQ);
 });
 
-test("parking preserves even CQ zero", () => {
-  const value = options({ cq: 0, cqValue: DEFAULT_CQ });
+test("normalization migrates CQ zero and clamps parked slider values", () => {
+  const legacy = options({ cq: 0, cqValue: DEFAULT_CQ });
+  normalizeCq(legacy);
+  assert.equal(legacy.cq, MIN_CQ);
+  assert.equal(legacy.cqValue, MIN_CQ);
+  assert.equal(cqAttempt(legacy, makeReport(encoder("libx264", true)), new Set()), MIN_CQ);
+
+  const off = options({ cq: null, cqValue: 0 });
+  normalizeCq(off);
+  assert.equal(off.cq, null);
+  assert.equal(off.cqValue, MIN_CQ);
+  assert.equal(clampCq(MAX_CQ + 1), MAX_CQ);
+  assert.equal(clampCq(Number.NaN), DEFAULT_CQ);
+
+  for (const quality of [-1, 1.5, MAX_CQ + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const invalid = options({ cq: quality, cqValue: DEFAULT_CQ });
+    normalizeCq(invalid);
+    assert.equal(invalid.cq, null, `normalized invalid CQ ${quality}`);
+    assert.equal(invalid.cqValue, DEFAULT_CQ);
+  }
+});
+
+test("parking preserves the chosen value on the supported scale", () => {
+  const value = options({ cq: 28, cqValue: DEFAULT_CQ });
   parkCq(value);
   assert.equal(value.cq, null);
-  assert.equal(value.cqValue, 0);
+  assert.equal(value.cqValue, 28);
   normalizeCq(value);
-  assert.equal(value.cqValue, 0);
+  assert.equal(value.cqValue, 28);
 });
 
 test("fixed bitrate and audio-only park CQ without losing its value", () => {
@@ -59,20 +81,27 @@ test("fixed bitrate and audio-only park CQ without losing its value", () => {
   }
 });
 
-test("encoder capability gates both parking and plan text", () => {
+test("an unsupported encoder hides CQ without clearing its saved value", () => {
   const report = makeReport(encoder("h264_qsv", false), encoder("libx264", true));
-  const unsupported = options({ encoder: "h264_qsv", cq: 25, cqValue: DEFAULT_CQ });
-  assert.equal(cqAttempt(unsupported, report, new Set()), null);
-  syncCqCapability(unsupported, report, new Set());
-  assert.equal(unsupported.cq, null);
-  assert.equal(unsupported.cqValue, 25);
+  const value = options({ encoder: "h264_qsv", cq: 25, cqValue: DEFAULT_CQ });
+  normalizeCq(value);
+  assert.equal(cqAttempt(value, report, new Set()), null);
+  assert.equal(value.cq, 25, "merely looking at an unsupported encoder must not park CQ");
+  assert.equal(value.cqValue, 25);
 
-  const supported = options({ encoder: "libx264", cq: 0, cqValue: DEFAULT_CQ });
-  assert.equal(cqAttempt(supported, report, new Set()), 0);
-  syncCqCapability(supported, report, new Set());
-  assert.equal(supported.cq, 0);
+  value.encoder = "libx264";
+  normalizeCq(value);
+  assert.equal(cqAttempt(value, report, new Set()), 25, "CQ returns with a supported encoder");
+  assert.equal(value.cq, 25);
+  assert.equal(cqAttempt(value, null, new Set()), null, "an unknown report must not promise CQ");
+});
 
-  assert.equal(cqAttempt(supported, null, new Set()), null, "an unknown report must not promise CQ");
+test("CQ attempts reject values outside the shared range", () => {
+  const report = makeReport(encoder("libx264", true));
+  for (const quality of [-1, 0, 1.5, MAX_CQ + 1, Number.NaN]) {
+    const value = options({ cq: quality });
+    assert.equal(cqAttempt(value, report, new Set()), null);
+  }
 });
 
 test("encoder selection honors explicit choices and disabled automatic choices", () => {

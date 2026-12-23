@@ -9,7 +9,7 @@ import {
 } from "mediabunny";
 import type { Codec, MediaInfo, Plan } from "../types";
 import { gpuTakes } from "./gpu";
-import { placeOnGpu, tryToFit, type Attempt } from "./attempts";
+import { ConstantQualityMiss, placeOnGpu, tryToFit, type Attempt } from "./attempts";
 import { Mixer, RATE, sortSound } from "./mix";
 import { DISK_FROM_BYTES, newResult, resultsFolder } from "./store";
 import { loadPlanner } from "./planner";
@@ -184,11 +184,31 @@ async function encode(
   signal?.throwIfAborted();
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   // On disk, written as it is made, with the index at the end (`fastStart: false`)
-  // so nothing is held back in memory; in memory, with the index at the front.
+  // so nothing is held back in memory; normal in-memory attempts put the index first.
+  // CQ also streams in memory: its write events must arrive before finalization,
+  // and canceling then bounds the buffer to about the target rather than the
+  // arbitrarily large result a quantizer can produce.
   const disk = folder ? await newResult(folder) : null;
   const output = disk
     ? new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(disk.writable, { chunked: true }) })
-    : new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+    : new Output({
+        format: new Mp4OutputFormat({ fastStart: quantizer === undefined ? "in-memory" : false }),
+        target: new BufferTarget(),
+      });
+  const ceiling = plan.targetBytes ?? Infinity;
+  let cancelConversion: (() => void) | null = null;
+  let cancellation: Promise<void> | null = null;
+  let cancelForMiss = false;
+  let written = 0;
+  if (quantizer !== undefined) {
+    output.target.on("write", ({ end }) => {
+      written = Math.max(written, end);
+      if (written > ceiling && !cancelForMiss) {
+        cancelForMiss = true;
+        cancelConversion?.();
+      }
+    });
+  }
   let mixer: Mixer | null = null;
   let done = false;
   try {
@@ -240,6 +260,10 @@ async function encode(
       tags: {},
       showWarnings: false,
     });
+    cancelConversion = () => {
+      // Keep one handled promise: execute can finish before cancel closes the output.
+      cancellation ??= conversion.cancel().catch(() => {});
+    };
     // It copies each track's name and language too, and has no option for those.
     // shortcut: no spec covers this or `tags`, check a tagged clip in lite-lab.html when Mediabunny is updated.
     for (const track of output.tracks) {
@@ -251,18 +275,29 @@ async function encode(
       throw new Error(`This browser can't convert this file (${reasons}).`);
     }
     conversion.onProgress = onProgress;
-    const stop = () => void conversion.cancel();
+    // The output can cross the ceiling while Conversion.init is still working.
+    if (cancelForMiss) cancelConversion?.();
+    const stop = () => void cancelConversion?.();
     signal?.addEventListener("abort", stop, { once: true });
     try {
       await conversion.execute();
+    } catch (error) {
+      // A user abort is never reclassified as a CQ miss.
+      signal?.throwIfAborted();
+      if (cancelForMiss) throw new ConstantQualityMiss(written);
+      throw error;
     } finally {
       signal?.removeEventListener("abort", stop);
     }
     signal?.throwIfAborted();
+    // If cancellation raced with finalization and execute completed, the
+    // completed file's ordinary size check in tryToFit handles the miss.
     done = true;
     if (disk) return { blob: await disk.read(), drop: disk.drop };
     return { blob: new Blob([(output.target as BufferTarget).buffer!], { type: "video/mp4" }), drop: keep };
   } finally {
+    // Cancel closes the output asynchronously; let that finish before cleanup.
+    await cancellation;
     await mixer?.close().catch(() => {});
     input.dispose();
     // A canceled or failed attempt leaves no file behind.

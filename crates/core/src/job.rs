@@ -8,6 +8,9 @@ use crate::encoders::Codec;
 
 pub type JobId = String;
 
+/// Smallest value accepted for the shared constant-quality scale. Zero is
+/// encoder-specific: it can mean lossless, unset, or automatic.
+pub const MIN_CQ: u32 = 1;
 /// Largest value accepted for the shared constant-quality scale.
 pub const MAX_CQ: u32 = 51;
 /// Slider value used when a profile has no saved constant-quality value.
@@ -90,8 +93,9 @@ pub struct EncodeOptions {
     /// When set, encode the video at this bitrate and ignore `target_mb`.
     pub video_kbps: Option<f64>,
     /// Try this constant-quality value first when a size target is set.
-    /// Lower values mean higher quality, on a shared 0–51 scale. An over-limit
-    /// result falls back to the normal bitrate planner. `None` keeps the
+    /// Lower values mean higher quality, on a shared 1–51 scale. The attempt
+    /// stops at the target, or at the source-capped plan's lower expected size,
+    /// and a miss falls back to the normal bitrate planner. `None` keeps the
     /// original size-targeted behavior; fixed-bitrate and audio-only jobs
     /// ignore this setting.
     pub cq: Option<u32>,

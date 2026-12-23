@@ -216,8 +216,8 @@ pub fn supports_cq(encoder: Encoder) -> bool {
 }
 
 /// Constant-quality flags for an encoder, or `None` when it has no confirmed
-/// mapping. The shared 0–51 scale is a valid subset of each supported
-/// encoder's native quality range.
+/// mapping. The shared 1–51 scale avoids encoder-specific zero values, which
+/// can mean lossless, unset, or automatic.
 fn cq_flags(encoder: Encoder, quality: u32) -> Option<Vec<String>> {
     let s = |value: &str| value.to_string();
     let flags = match encoder.name {
