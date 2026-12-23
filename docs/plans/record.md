@@ -647,10 +647,13 @@ stated 5.03 s (two last frames after a still).
 **A source's stated lengths don't settle it alone.** A healthy clip whose
 last frame is held for 7 s states 11.97 s of picture; libx264 and SVT-AV1
 gave 5.0 s, NVENC 11.97 s. FLV states no track's length. So the source's
-packets are listed around that point too (`engine::gave_out`). A script of
-the rule was right on 105 of 105 made cases, healthy, dead and cut off, in MP4,
-fragmented MP4, MOV, MKV, WebM, FLV, AVI, TS, WMV and MPEG; the e2e tests hold
-the main ones. FFmpeg's "partial file" warning can't stand in for it: it was
+packets are listed around that point too (`engine::gave_out`). Two scripts of
+the rule, of 105 and 113 made cases, healthy, dead and cut off, in MP4,
+fragmented MP4, MOV, MKV, WebM, FLV, AVI, TS, WMV and MPEG, were right on all
+of them with 9.0.2; the e2e tests hold the main ones. On Ubuntu's 6.1.1 the
+second was right on 75, and the other 38 are trims inside a held frame, which
+9.0.2 leaves without a picture and 6.1.1 fills by repeating a frame.
+FFmpeg's "partial file" warning can't stand in for it: it was
 missing for 10 of 12 cut-off 30 Mbps clips. FFprobe's `-read_intervals` needs
 an end: with none it listed nothing in 24 of 255 reads, with exit code 0; with
 one, in 0 of 765.

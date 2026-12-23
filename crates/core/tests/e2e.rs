@@ -1694,6 +1694,18 @@ async fn a_result_without_its_picture_never_costs_the_original() {
         let job = JobSpec { replace_original: true, trim, ..spec(input, options) };
         let (_, done) = b.engine.submit_and_wait(job);
         let result = done.await.unwrap().unwrap_or_else(|e| panic!("{what}: {e}"));
+        // FFmpeg 6.1 repeats a frame until the still's next one, where 9.0 leaves the picture out.
+        if input == &still {
+            let mut cmd = b.tools.ffprobe();
+            cmd.args(["-v", "error", "-count_packets", "-select_streams", "v", "-of", "csv=p=0"])
+                .args(["-show_entries", "stream=nb_read_packets"])
+                .arg(&result.output);
+            let counted = ffmpeg::run(&mut cmd, Duration::from_secs(30)).await.unwrap().stdout;
+            if counted.trim().parse::<u32>().is_ok_and(|pictures| pictures > 0) {
+                assert_eq!(result.short_of, None, "{what}: {counted}");
+                continue;
+            }
+        }
         assert!(input.exists() && !result.replaced_original, "{what}: the original stays");
         assert_eq!(result.short_of, Some(end - 6.0), "{what}");
         assert_eq!(result.stopped, Some(Stopped { track: Track::Picture, at: 0.0 }), "{what}");

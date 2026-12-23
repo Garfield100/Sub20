@@ -1031,7 +1031,7 @@ async fn measure(
 /// goes on without it. A long packet from before (a held frame, a subtitle, a
 /// timecode) is no proof of that: a file that was cut off has those too.
 // shortcut: only ends are compared, so a gap at the start or in the middle isn't noticed, nor a picture that is decoded as garbage, nor one of several mixed sound tracks that dies under the others; compare what was decoded with what was listed if one turns up.
-// shortcut: a file cut off within its last second can miss that much of one track unsaid, since FFmpeg reads the other up to a second ahead; trust the length an MP4 states if one turns up.
+// shortcut: a file cut off within a second of the end of the part kept can lack up to that much of one track unsaid, since FFmpeg reads the other up to a second ahead; trust the length an MP4 states if one turns up.
 fn gave_out(source: &Held, planned: f64, track: Track, end: f64) -> bool {
     let stated = match track {
         Track::Picture => source.picture,
@@ -1040,6 +1040,8 @@ fn gave_out(source: &Held, planned: f64, track: Track, end: f64) -> bool {
     let own = || source.packets.iter().filter(|p| p.track == Some(track));
     let goes_on = if end > 0.0 {
         own().any(|p| p.start < planned && clearly_short(end, p.start))
+    } else if track == Track::Sound {
+        own().any(|p| p.start < planned && p.end > 0.1)
     } else {
         // Nothing of it was kept, though it had begun and isn't known to be over: a frame held
         // over the whole part counts, of which FLV and TS may list only the next, or not even
@@ -1199,6 +1201,16 @@ mod tests {
         assert!(!lost(Some(12.0), run(picture, 5).chain([held]).collect()), "its last frame is held");
         // What the trim leaves out isn't missed, but shows that the source goes on.
         assert!(!lost(Some(20.0), run(picture, 5).chain([packet(picture, 14.0, 15.0)]).collect()));
+
+        // None of the sound was kept. A hole in it is silence, and FFprobe gives a track it hasn't
+        // met yet the file's start and end.
+        let silent = |packets: Vec<Packet>| {
+            let stated = Stated { start: Some(0.0), end: Some(20.0) };
+            gave_out(&Held { sound: stated, packets, ..Held::default() }, 12.0, Track::Sound, 0.0)
+        };
+        assert!(silent(run(picture, 12).chain(run(sound, 12)).collect()), "it holds some");
+        assert!(!silent(run(picture, 12).chain([packet(sound, 14.0, 14.1)]).collect()), "it begins later");
+        assert!(!silent(run(picture, 12).chain([packet(sound, -1.0, -0.9)]).collect()), "it was over by then");
 
         // None of the picture was kept.
         let none = |end, packets: Vec<Packet>| gave_out(&source(None, end, packets), 12.0, Track::Picture, 0.0);
