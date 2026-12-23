@@ -371,11 +371,11 @@ The AppImage's update is unchecked: the Arch sitting was skipped.
 | Pages wider than the screen, 1,508 checks from 320 to 2560 | 0 | 0 |
 | Internal links, 32 | 0 broken | 0 broken |
 | Pages without exactly one `h1` | 1 | 0 |
-| Lighthouse on a phone, median, the builds in turn: home, two sets of 5 | 99 and 100 | 99 and 100 |
+| Lighthouse on a phone, median, the builds in turn: home, 15 runs | 100 (99 to 100) | 99 (98 to 100) |
 | the guide, 21 runs | 97 | 98 |
 | the write-up, 21 runs | 99 | 99 |
 
-A set of 5 moved up to 4 points either way on the text pages (the write-up went 99 to 100 in one and 99 to 96 in the next), so those two were run again. Accessibility, best practices and search were 100 in every Lighthouse run. `scripts/demo/check-hero.mts` passes. Left over: the backlog's "From the site's design round".
+A set of 5 moved up to 4 points either way on the text pages (the write-up went 99 to 100 in one and 99 to 96 in the next), so those two were run again. Home's point is blocking time, 26 ms to 64 ms; its largest paint is the same (1.66 s). Loading it at a quarter speed 15 times, and with each build's CSS under the other's page, showed no added work, so its cause isn't known. Accessibility, best practices and search were 100 in every Lighthouse run. `scripts/demo/check-hero.mts` passes. Left over: the backlog's "From the site's design round".
 
 ### P4-T9: Issue #2: the number and path helpers' tests [done 2026-12-09]
 **Depends on:** none. **Model:** Sonnet.

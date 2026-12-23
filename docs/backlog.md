@@ -55,6 +55,8 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **The write-up has no way back to the guides,** and neither it nor `/download/` is marked in the nav. S.
 - **The kit's CSS and scripts ship as written** (Lighthouse: unminified, and they block the first paint). `site/public/assets` is never edited, so a step after the build would minify the copies in `dist`. S.
 - **Empty ground the owner may want back,** each in a settled layout: on a 1440 Mac, 315px under the story in `#lite` (a full screen; `#download` was let off that in November); on a 768×1024 tablet, about 190px over and under the hero, whose window is drawn at 0.42 (the phone's picture would fill it). Owner's call. S each.
+- **The site's app pictures have no script in the repo.** P4-T8 retook seven with a throwaway one on `e2e/harness.mts`. A picture taken before the app's font has loaded comes out in Segoe UI, as six had, so wait for `document.fonts`. `phone.webp` is the mock at 375×812 with the History button taken out of the page, because the mock can't pose as Lite. Put the script in `scripts/`, and a `?flag` for Lite's capabilities on the mock. Check-free. S.
+- **On a phone the clip strip cuts a long name to "… ke3.mov",** seen in that picture: `ClipRail.svelte` leaves the name 56px. S, a taste call.
 - **In a phone-narrow window on a Windows computer** the hero's installer note runs to two lines and its second lies over the window's faded top. S.
 
 **From Phase 8** (2026-12-22):

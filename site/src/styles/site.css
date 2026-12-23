@@ -293,7 +293,9 @@
 .doc .wrap > .get-note b { color: var(--p-ink); font-weight: 500; }
 
 /* A guide's date, under its lead; a command, whose lines break only between its options
-   (each is a span; inside one, a line broke after a flag's hyphen). */
+   (each is a span; inside one, a line broke after a flag's hyphen).
+   shortcut: a <pre> loses its own line breaks here, scope this to the command when a page or CHANGELOG.md gets
+   a second block. */
 .doc .doc__checked { color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); font-size: var(--t-small); }
 .doc pre { max-width: min(100%, 68ch); padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--p-surface); line-height: 1.6; }
 .doc pre code { padding: 0; background: none; white-space: normal; }
