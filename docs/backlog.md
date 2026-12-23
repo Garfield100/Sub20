@@ -42,10 +42,8 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 
 **From Phase 6** (2026-12-21):
 - **Lite still grows a clip that already fits** (P6-T3): its planner can cap since P6-T9 (`encoder` in `planner.ts`), but Lite names no encoder, because a browser's isn't in the catalog and how much headroom it needs isn't measured. S to M.
-- **Lite can hold the same size twice, and keeps the old size list:** now P5-T1.
 - **FFmpeg outlives a killed Sub20** (P6-T4): after a crash its encode runs on until it finishes, and the unfinished file goes only at a later start. A Windows job object that closes with the app would stop both. M.
 - **The number fields in Options take no comma** (P6-T6): `number` in `OptionsSheet.svelte`. Check-free. S.
-- **Lite shows the History button:** now P5-T1.
 
 **From the critique before 1.0** (2026-12-22; [`docs/critique/before-1.0.md`](critique/before-1.0.md)):
 - **A clip wider than 4096 pixels always falls to the CPU** when its size is kept (finding 10, reproduced: 5120×1440 at 20 MB, "Width 5120 exceeds 4096" from `h264_nvenc`). The result is right, only slower. Plan within the encoder's limit, as Lite does (`plan_within`), once it is known which cards have which limit. S to M.
@@ -62,4 +60,3 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 **From Phase 8** (2026-12-22):
 - **A near miss is taken for the encoder's floor** (0.9.8's check on the graphics card): `when_over` steps down or goes to the CPU when a retry shrinks the file by under 5%, but after a miss of 1 to 5% the retry only asks for 3 to 7% less. 4 of 36 trims of a generated clip lost 1080p that way, or went to libx264; none of 42 trims of the owner's recordings did. Tried: also ask that the file is still over 5% too big; the unit tests pass, and 1080p is kept in 3 of the 5 cases tried (the other two miss again and end at 720p). Asking for more after a retry that didn't move may settle those. The write-up and `show-hn.md` state the 5% rule. S. Figures: `record.md`, "Short trims on `h264_nvenc`".
 - **`h264_nvenc` misses on short trims:** its first try was over in 19 of 42, against 5 of 26 whole clips, and each miss is a second encode. `plan::first_aim` gives it no margin; measure one on trims. S.
-- **One sound track with a hole plays early in Lite, and a trimmed MPEG-TS clip opens with nothing** (P8-T1): now P5-T2.
