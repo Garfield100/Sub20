@@ -27,12 +27,14 @@ const abs = (path: string) => new URL(u(path), Astro.site).href;
 const slug = Astro.url.pathname.match(/\/guides\/([^/]+)\/?$/)?.[1];
 const guide = GUIDES.find((g) => g.slug === slug);
 const others = guide ? GUIDES.filter((g) => g !== guide) : [];
+// A page the guides page leads to: a guide, or the write-up.
+const underGuides = current === "guides" && !Astro.url.pathname.endsWith("/guides/");
 // The day the guide was last read against the app, as people read it ("15 November 2026").
 const checked = guide && new Date(`${guide.checked}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const trail = [
   { name: "Sub20", url: abs("") },
-  ...(guide ? [{ name: "Guides", url: abs("guides/") }] : []),
+  ...(underGuides ? [{ name: "Guides", url: abs("guides/") }] : []),
   { name: heading, url: new URL(Astro.url.pathname, Astro.site).href },
 ];
 const crumbs = {
@@ -58,7 +60,7 @@ const article = guide && {
   <article class="doc" aria-labelledby="doc-h">
     <div class="wrap">
       {/* The way back: the drawn arrow, turned to point back, before the words. */}
-      {guide && <nav class="doc__crumbs" aria-label="Breadcrumb"><a class="link doc__back" href={u("guides/")}><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"></path><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"></path></svg>All guides</a></nav>}
+      {underGuides && <nav class="doc__crumbs" aria-label="Breadcrumb"><a class="link doc__back" href={u("guides/")}><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"></path><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"></path></svg>All guides</a></nav>}
       <h1 id="doc-h">{heading}</h1>
       {lead && <p class="doc__lead">{keepUnits(lead)}</p>}
       {guide && <p class="doc__checked">Checked against Sub20 on <time datetime={guide.checked}>{checked}</time></p>}

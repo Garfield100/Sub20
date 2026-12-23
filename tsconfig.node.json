@@ -5,6 +5,6 @@
   "extends": "./tsconfig.json",
   // allowJs types the .mjs scripts the tests import, without checking them.
   "compilerOptions": { "types": ["node"], "allowJs": true },
-  "include": ["src/**/*.test.ts", "e2e/**/*.mts", "e2e/**/*.ts", "scripts/**/*.test.mts", "vite.config.ts"],
+  "include": ["src/vite-env.d.ts", "src/**/*.test.ts", "e2e/**/*.mts", "e2e/**/*.ts", "scripts/**/*.test.mts", "vite.config.ts"],
   "exclude": []
 }

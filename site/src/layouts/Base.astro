@@ -24,8 +24,10 @@ interface Props {
   current?: "lite" | "guides" | "compare" | "download";
   /** A document page (guides, privacy): the sections grow with their text. */
   doc?: boolean;
+  /** Not a page to find or to link to (404.astro): kept out of search, and without an address of its own. */
+  noindex?: boolean;
 }
-const { title, description, current, doc = false } = Astro.props;
+const { title, description, current, doc = false, noindex = false } = Astro.props;
 const share = new URL(u("share.jpg"), Astro.site).href;
 const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
 const here = (word: string) => (current === word ? { "aria-current": "page" } : {});
@@ -38,12 +40,12 @@ const here = (word: string) => (current === word ? { "aria-current": "page" } : 
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="robots" content={noindex ? "noindex" : "index, follow, max-image-preview:large"} />
     <!-- Search Console ownership of https://y4dd.github.io/Sub20/ (owner, 17 November 2026). Keep it: removing it unverifies the property. -->
     <meta name="google-site-verification" content="GfmsMIejiZfGGz7nNPiwVUxZEsz50dlh1SX73YeIHjg" />
     <link rel="sitemap" href={u("sitemap-index.xml")} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content={pageUrl} />
+    {!noindex && <meta property="og:url" content={pageUrl} />}
     <meta property="og:locale" content="en_GB" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -58,7 +60,7 @@ const here = (word: string) => (current === word ? { "aria-current": "page" } : 
     <meta name="twitter:image" content={share} />
     <link rel="icon" href={u("icon.svg")} type="image/svg+xml" />
     <meta name="theme-color" content="#15171c" />
-    <link rel="canonical" href={pageUrl} />
+    {!noindex && <link rel="canonical" href={pageUrl} />}
     <meta name="site-kind" content="software" />
     <meta name="page-type" content="software" />
     <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin />
@@ -114,7 +116,7 @@ const here = (word: string) => (current === word ? { "aria-current": "page" } : 
         </nav>
         <div class="nav__actions">
           {/* On /download/ the button stays on the page, at its own table; where the desktop app doesn't run (data-lite), Lite is the way in. */}
-          <a class="btn btn--primary if-app" href={current === "download" ? "#downloads" : u("#download")}>Download Sub20</a>
+          <a class="btn btn--primary if-app" href={current === "download" ? "#downloads" : u("#download")} {...here("download")}>Download Sub20</a>
           <a class="btn btn--primary if-lite" href={u("app/")}>Open Sub20 Lite</a>
         </div>
         <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">

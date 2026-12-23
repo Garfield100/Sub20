@@ -31,6 +31,23 @@ pub fn not_the_encoders(error: &Error, at: &Situation) -> bool {
                 || std::fs::File::open(at.input).is_err()))
 }
 
+/// Whether a failed job can work later with the same video: what stopped it was
+/// around the video, not in it. A source that is refused counts, since one that
+/// another program holds open reads as refused.
+///
+/// shortcut: an FFmpeg that is there but doesn't answer (a launcher whose
+/// program is gone, a probe that timed out) still counts against the video;
+/// tell it apart when someone's clips are given up on for it.
+pub fn passes(error: &Error, at: &Situation) -> bool {
+    match error {
+        // The system's word, on starting FFmpeg or saving: never about the video.
+        Error::FfmpegMissing | Error::Io { .. } => true,
+        Error::Encode(_) => not_the_encoders(error, at),
+        // Said of the video, so a results folder that isn't there (yet) isn't why.
+        _ => std::fs::File::open(at.input).is_err(),
+    }
+}
+
 /// The message the window shows for a failed job.
 pub fn explain(error: &Error, at: &Situation) -> String {
     let name = at
@@ -254,6 +271,30 @@ mod tests {
 
         std::fs::remove_file(&b.input).unwrap();
         assert!(!theirs("anything at all"));
+    }
+
+    #[test]
+    fn a_failure_passes_when_the_video_is_not_to_blame() {
+        let b = bench();
+        let passing = |error: Error| passes(&error, &Situation { input: &b.input, out_dir: &b.out });
+        assert!(passing(Error::Encode("Error writing trailer: No space left on device".into())));
+        assert!(passing(Error::Encode("/out/.clip.1234abcd.part.mp4: Permission denied".into())));
+        assert!(passing(Error::io("could not save", std::io::Error::from(std::io::ErrorKind::PermissionDenied))));
+        assert!(passing(Error::FfmpegMissing));
+        assert!(passing(Error::io("could not start FFmpeg", std::io::Error::from(std::io::ErrorKind::NotFound))));
+
+        assert!(!passing(Error::Unreadable(b.input.clone(), "clip.mp4: moov atom not found".into())));
+        // FFmpeg's word for any unnamed failure, a damaged file's too.
+        assert!(!passing(Error::Encode("Error while decoding: Operation not permitted".into())));
+        assert!(!passing(Error::OverLimit("too big".into())));
+
+        std::fs::remove_dir(&b.out).unwrap();
+        assert!(passing(Error::Encode("anything at all".into())), "the results folder is gone");
+        assert!(!passing(Error::Unreadable(b.input.clone(), "clip.mp4: moov atom not found".into())), "not the folder");
+        std::fs::create_dir(&b.out).unwrap();
+        // With the results beside it, a clip goes with its drive and comes back with it.
+        std::fs::remove_file(&b.input).unwrap();
+        assert!(passing(Error::Encode("anything at all".into())), "the source is gone");
     }
 
     #[test]

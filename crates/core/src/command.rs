@@ -35,6 +35,9 @@ pub struct EncodeArgs<'a> {
     /// control; the engine sets this only for the first CQ attempt.
     pub cq: Option<u32>,
     pub hardware_decode: bool,
+    /// Where to start decoding a source whose own seek would lose picture
+    /// (`probe::lead`).
+    pub lead: Option<Lead>,
     pub pass: Pass,
     /// Turn an HDR source into ordinary colour (SDR). Set when the source is
     /// HDR and this FFmpeg can (`Report::tone_map`).
@@ -344,6 +347,39 @@ fn seconds(value: f64) -> String {
     format!("{value:.3}")
 }
 
+/// How to reach a moment of an MPEG stream so that its picture can be decoded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lead {
+    /// Seconds before that moment that are decoded and dropped.
+    pub seconds: f64,
+    /// What the file's clock says at its beginning.
+    pub clock: f64,
+}
+
+/// What goes before the input and after it to begin at `start`.
+///
+/// With a lead FFmpeg is told what the clock says at the seek, instead of
+/// working it out. Its own way counts from the first track that is used, so
+/// the first of two passes, which leaves out the sound, can see other frames
+/// than the second; it takes a still of over ten seconds for a fault in the
+/// clock and shows what follows it too early; and 6.1.1 (Ubuntu 24.04's)
+/// comes out early by what the clock says at the file's beginning.
+// shortcut: a clock that jumps inside the trim, as where two recordings were joined, is taken at its word: a jump ahead leaves the result short, and one back can leave the sound of both parts in it. Cut the file at the jump if such files turn up.
+pub fn seek(start: f64, lead: Option<Lead>) -> [Vec<String>; 2] {
+    let at = start - lead.map_or(0.0, |lead| lead.seconds);
+    let mut before = Vec::new();
+    if let Some(lead) = lead {
+        before.extend(["-copyts", "-noaccurate_seek", "-itsoffset"].map(String::from));
+        // A microsecond off, or 4.4.2 (Ubuntu 22.04's) goes back to its own way at the beginning.
+        before.push(format!("{:.6}", 0.000001 - lead.clock - at));
+    }
+    if at > 0.0 {
+        before.extend(["-ss".into(), seconds(at)]);
+    }
+    let after = lead.map(|lead| vec!["-ss".into(), seconds(lead.seconds)]).unwrap_or_default();
+    [before, after]
+}
+
 /// Builds the arguments that follow the `ffmpeg` binary.
 ///
 /// Two-pass encodes write their statistics to the working directory, so the
@@ -361,11 +397,11 @@ pub fn build(args: &EncodeArgs) -> Vec<OsString> {
         a.extend(device_flags(args.encoder, args.device));
     }
     // Seeking before the input is fast and, because we re-encode, exact.
-    if plan.trimmed && plan.start > 0.0 {
-        a.push("-ss").push(seconds(plan.start));
-    }
+    let [before, after] = if plan.trimmed { seek(plan.start, args.lead) } else { Default::default() };
+    a.extend(before);
     a.extend(LOCAL_ONLY);
     a.push("-i").push(args.input.as_os_str());
+    a.extend(after);
     if plan.trimmed {
         a.push("-t").push(seconds(plan.duration));
     }
@@ -497,6 +533,17 @@ mod tests {
     }
 
     fn render(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions, encoder: &str, pass: Pass) -> String {
+        render_from(None, info, trim, options, encoder, pass)
+    }
+
+    fn render_from(
+        lead: Option<Lead>,
+        info: &MediaInfo,
+        trim: Option<Trim>,
+        options: &EncodeOptions,
+        encoder: &str,
+        pass: Pass,
+    ) -> String {
         let p = plan(info, trim, options).unwrap();
         let args = EncodeArgs {
             input: Path::new("/in/clip.mov"),
@@ -509,6 +556,7 @@ mod tests {
             video_kbps: p.video_kbps,
             cq: options.cq,
             hardware_decode: options.hardware_decode,
+            lead,
             pass,
             tone_map: info.hdr.is_some(),
         };
@@ -561,6 +609,24 @@ mod tests {
         assert!(at(&unknown, &EncodeOptions::default(), "libsvtav1").contains(" -g 120 "));
         let slow = MediaInfo { fps: Some(23.976), ..source() };
         assert!(at(&slow, &capped, "libx265").contains(" -g 48 "));
+    }
+
+    #[test]
+    fn a_lead_is_decoded_and_dropped() {
+        let trim = Some(Trim { start: 12.5, end: 14.5 });
+        let from = |seconds: f64, pass| {
+            let lead = Some(Lead { seconds, clock: 1.41 });
+            render_from(lead, &source(), trim, &EncodeOptions::default(), "libx264", pass)
+        };
+        for pass in [Pass::Single, Pass::First, Pass::Second] {
+            let cmd = from(4.046, pass);
+            let seeks = "-copyts -noaccurate_seek -itsoffset -9.863999 -ss 8.454 \
+                         -protocol_whitelist file -i /in/clip.mov -ss 4.046 -t 2.000 -map_metadata";
+            assert!(cmd.contains(seeks), "{pass:?}: {cmd}");
+        }
+        let whole = from(12.5, Pass::Single);
+        let seeks = "-itsoffset -1.409999 -protocol_whitelist file -i /in/clip.mov -ss 12.500 -t 2.000 ";
+        assert!(whole.contains(seeks), "{whole}");
     }
 
     #[test]

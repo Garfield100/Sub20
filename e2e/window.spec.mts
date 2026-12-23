@@ -17,6 +17,17 @@ describe("the window with the demo clips (?clips)", () => {
     await page.close();
   });
 
+  test("?can=lite offers only what Sub20 Lite can", async () => {
+    const { page, errors } = await open("?clips&can=lite");
+    await page.getByLabel("Start time").waitFor();
+    assert.equal(await page.getByRole("button", { name: "History", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog", { name: "Settings" }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Folder watch" }).count(), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("] and [ set the trim's end and start at the playhead", async () => {
     const { page, errors } = await open("?clips");
     const plan = page.getByRole("list", { name: "What will come out" });

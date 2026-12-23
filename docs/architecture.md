@@ -1,6 +1,6 @@
 # Architecture
 
-The map. The decisions behind each part live in `CLAUDE.md` (Layers, Engine, Shell, Lite, Site, Interface decisions); this file points there rather than restating them. Change it by proposing the change and logging it in `PLAN.md`.
+The map. The decisions behind each part live in `CLAUDE.md` (Layers) and in each folder's own `CLAUDE.md` (Engine, Shell, Lite, Site, Interface decisions); this file points there rather than restating them. Change it by proposing the change and logging it in `PLAN.md`.
 
 ## Stack
 

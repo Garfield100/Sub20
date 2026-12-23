@@ -57,7 +57,7 @@ async fn main() {
     let mut report = None;
     for run in 1..=runs {
         let began = Instant::now();
-        let found = hardware::detect(&tools).await;
+        let (found, _) = hardware::detect(&tools).await;
         println!("detect run {run}: {:.2}s", began.elapsed().as_secs_f64());
         report = Some(found);
     }
@@ -126,6 +126,7 @@ async fn main() {
             video_kbps: plan::first_try(&planned, encoder, &info, false),
             cq: None,
             hardware_decode: opts.hardware_decode,
+            lead: None,
             pass: Pass::Single,
             tone_map: info.hdr.is_some() && report.tone_map,
         });

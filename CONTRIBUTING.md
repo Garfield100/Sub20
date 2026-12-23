@@ -93,9 +93,10 @@ frames.
 Sub20 is a native desktop app: a Rust engine that drives FFmpeg, in a
 [Tauri](https://tauri.app) window.
 
-[`CLAUDE.md`](CLAUDE.md) holds the design notes: the layers, why each
-decision was made, and what has and has not been verified. Read the section
-for the part you are changing. The short version:
+[`CLAUDE.md`](CLAUDE.md) holds the design notes: the layers, and what has
+and has not been verified. Why each decision was made is in the `CLAUDE.md` of
+its folder (it lists them): read the one for the part you are changing. The
+short version:
 
 - `crates/core` is the engine and holds all behaviour. Put logic there, with
   a test.

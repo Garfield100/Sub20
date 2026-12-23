@@ -80,6 +80,8 @@
 :root .hero--centred .btn--secondary, :root .hero--centred .btn--secondary:hover { border-color: color-mix(in srgb, var(--p-ink) 30%, transparent); }
 
 .nav__logo .logo { width: 28px; height: 28px; border-radius: 7px; }
+/* On /download/ the bar's button is the page you are on: the kit's 2px line, under the button's words. */
+.nav__actions .btn[aria-current="page"] { text-decoration: underline 2px; text-underline-offset: 6px; }
 
 /* Screenshots in card panels: the app's own ground behind them, each a tight crop of what the card
    says, drawn at about the app's own size inside the panel's padding, a sheet (the size picker, History,
@@ -293,7 +295,9 @@
 .doc .wrap > .get-note b { color: var(--p-ink); font-weight: 500; }
 
 /* A guide's date, under its lead; a command, whose lines break only between its options
-   (each is a span; inside one, a line broke after a flag's hyphen). */
+   (each is a span; inside one, a line broke after a flag's hyphen).
+   shortcut: a <pre> loses its own line breaks here, scope this to the command when a page or CHANGELOG.md gets
+   a second block. */
 .doc .doc__checked { color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); font-size: var(--t-small); }
 .doc pre { max-width: min(100%, 68ch); padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--p-surface); line-height: 1.6; }
 .doc pre code { padding: 0; background: none; white-space: normal; }
@@ -474,6 +478,9 @@ a:focus-visible .dl-mark { transform: translateY(2px); }
    height, not 28 (z-index: the masked frame is a layer over it, and would take the link's clicks). */
 .get-note { font-size: var(--t-label); line-height: 1.35; }
 .hero__note { position: relative; z-index: 1; margin: -7px 0 -11px; color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); }
+/* On a phone's width it takes two lines, and the window's light and edges began beside the second: there it ends
+   where the frame begins. */
+@media (max-width: 639px) { .hero__note { margin-bottom: 0; } }
 .hero__note b, .close__note b { color: var(--p-ink); font-weight: 500; }
 .get-note .link { display: inline; white-space: nowrap; }
 .get-note .link::after { margin-left: 0.3em; }

@@ -658,6 +658,38 @@ missing for 10 of 12 cut-off 30 Mbps clips. FFprobe's `-read_intervals` needs
 an end: with none it listed nothing in 24 of 255 reads, with exit code 0; with
 one, in 0 of 765.
 
+## Trimming MPEG streams
+
+What it costs to find a keyframe before a trim and decode from there
+(P8-T5, 23 December 2026: FFmpeg 9.0.2, RTX 5070 Ti laptop, an hour of
+1080p60 H.264 `.ts` at about 10 Mbps, 4.67 GB, generated; 20 s from
+3330.5 s with `h264_nvenc` and `-hwaccel auto`; medians of 3):
+
+| | Keyframe every 2 s | Every 250 frames (4.2 s) |
+| --- | --- | --- |
+| Decoded before the trim | 3.7 s | 8.9 s |
+| Finding the keyframe | 79 ms | 82 ms |
+| The encode, before and now | 2539 and 2918 ms | 2329 and 3316 ms |
+| A still, before and now | 250 and 463 ms | 721 and 562 ms |
+| A strip of 12, before and now | 889 and 1981 ms | 1701 and 4606 ms |
+
+"Now" for a still and the strip includes finding the keyframe. Before, the
+still was the next keyframe's picture. The arguments timed had `-start_at_zero`
+and no clock in the offset, which the final ones changed; what is decoded is the
+same. With no keyframe near, looking 40,
+160, 640 and 2,560 s back took 0.2, 0.5, 1.1 and 4.1 s, once per job; with
+none at all, decoding 600 s from the beginning and encoding 20 s took 44.9 s.
+
+**Five versions of FFmpeg** on made clips (9.0.2 here; 4.4.2, 6.1.1, 7.1.6
+and 9.1 in containers on CI). Told what the file's clock says, each gave the
+right picture and sound: between keyframes and after the last, muted, mixed
+or with one track alone, with sound that begins 2 s before the picture, and
+across a still of 40 s. 10 s across a jump of 980 s in the clock came out as
+the first 5 s. The clip with a hole in one of its tracks couldn't be made on
+4.4.2. With a plain second `-ss` instead, 6.1.1 showed 11.03 s (`.ts`) and
+11.97 s (`.mpg`) for a muted trim from 12.5 s, and all five began 2 s late
+on the early sound left out, when they decoded from the beginning.
+
 ## Sub20 Lite
 
 Built in November 2026: the shared planner as WebAssembly (about 170 kB),

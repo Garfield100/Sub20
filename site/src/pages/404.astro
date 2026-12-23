@@ -1,0 +1,16 @@
+---
+// A wrong address. GitHub Pages serves this file (404.html) for it at any depth, so every link and file here
+// has to start from the site's root, as u() and Astro's own already do.
+import Base from "../layouts/Base.astro";
+import { u } from "../lib/site";
+---
+
+<Base title="Page not found | Sub20" description="There is no page at this address." doc noindex>
+  <article class="doc" aria-labelledby="doc-h">
+    <div class="wrap">
+      <h1 id="doc-h">There's no page at this address</h1>
+      <p class="doc__lead">It may be mistyped, or the page may have moved.</p>
+      <div class="btn-row"><a class="btn btn--primary" href={u()}>Go to the home page</a><a class="btn btn--secondary" href={u("guides/")}>Read the guides</a></div>
+    </div>
+  </article>
+</Base>

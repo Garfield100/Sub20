@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import { DESKTOP } from "./types";
 import { DEFAULT_CQ, MAX_CQ, MIN_CQ, demoSupportsCq } from "./cq";
+import { webBackend } from "./web/backend";
 
 export const DEFAULT_OPTIONS: EncodeOptions = {
   targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4",
@@ -385,8 +386,12 @@ const DEMO_OFFER: FfmpegOffer = {
 // Windows by default; `?frame=native` shows Linux's frame, without the tray.
 const linux = new URLSearchParams(location.search).get("frame") === "native";
 
+// `?can=lite` offers what Sub20 Lite can and no more, on the demo clips (`?lite` is Lite itself).
+// Development only: the desktop build has no Lite to ask (vite.config.ts).
+const lite = import.meta.env.DEV && new URLSearchParams(location.search).get("can") === "lite";
+
 export const mockBackend: Backend = {
-  can: { ...DESKTOP, tray: !linux },
+  can: lite ? webBackend.can : { ...DESKTOP, tray: !linux },
   demo: true,
   frame: ((): Frame => (linux ? "native" : "custom"))(),
   minimize: async () => {},

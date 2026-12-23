@@ -114,6 +114,16 @@ export function readSize(text: string): { mb: number; problem?: undefined } | { 
   return { mb };
 }
 
+/**
+ * A whole number someone typed, or null when it can't be used. A comma or a point can only group
+ * thousands here, so "2,500" is 2500; `readSize` can't tell and asks.
+ */
+export function readWhole(text: string): number | null {
+  const typed = text.trim();
+  if (!/^(\d+|[1-9]\d{0,2}([.,])\d{3}(\2\d{3})*)$/.test(typed)) return null;
+  return Number(typed.replace(/[.,]/g, "")) || null;
+}
+
 export function discordTier(mb: number): string | null {
   return DISCORD_TIERS[mb] ?? null;
 }

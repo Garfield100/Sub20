@@ -208,7 +208,7 @@ Sub20 is a dark workbench for one job: take a clip, mark what to keep, shrink it
 
 Density is that of a focused tool. One screen (title bar, clip list, stage, dock), sheets that slide in from the right for Options, Settings and History, and one primary button. Actions are named in words as underlined text links, not drawn as chrome. Type is quiet Hanken Grotesk with tabular figures, and Bricolage Grotesque is squeezed narrow for the few things that should be read first: the target size, the clip's name, the empty-state line.
 
-Dark is the default because this is a place to look at video. Light follows the system and keeps the same structure, with a deep amber standing in wherever yellow has to read against white. The reasoning behind each rule lives in [CLAUDE.md, "Interface decisions"](CLAUDE.md#interface-decisions); this file records how the shipped window carries it out.
+Dark is the default because this is a place to look at video. Light follows the system and keeps the same structure, with a deep amber standing in wherever yellow has to read against white. The reasoning behind each rule lives in [src/CLAUDE.md, "Interface decisions"](src/CLAUDE.md#interface-decisions); this file records how the shipped window carries it out.
 
 **Key Characteristics:**
 - Graphite neutrals with a faint blue cast, layered by tone (bench, surface, raised, well), not by shadow.
@@ -239,7 +239,7 @@ Cool graphite neutrals and a single saturated yellow, with a green and a coral k
 - **Shade** (`shade` / `shade-light`): the scrim behind a sheet.
 
 ### Named Rules
-**The Earned Yellow Rule.** `trim` belongs to the bracket and the few things that share its meaning. [CLAUDE.md](CLAUDE.md#interface-decisions) names four: the bracket, the primary action, the selected-clip marker and switched-on toggles. Never use it for decoration, headings or a second accent.
+**The Earned Yellow Rule.** `trim` belongs to the bracket and the few things that share its meaning. [src/CLAUDE.md](src/CLAUDE.md#interface-decisions) names four: the bracket, the primary action, the selected-clip marker and switched-on toggles. Never use it for decoration, headings or a second accent.
 
 **The Amber Companion Rule.** A thin standalone mark in yellow (a marker bar, a snap line, a dot, a field border) uses `trim-mark`, and a yellow control carries a `trim-edge` inset outline, so both read on the light ground. The timeline's top and bottom bars stay plain `trim` while it can be trimmed. The progress fills (the dock's bar, the FFmpeg download's bar), the timeline readout and the empty-state grips carry the edge; a row's 3px progress meter is a thin mark, so it uses `trim-mark`; and a busy or finished bracket, faded in dark, turns to `trim-mark` in light, where faded yellow was lost (P2-T6).
 
@@ -297,7 +297,7 @@ The window is flat and tonal: depth comes from bench, surface and raised, with h
 
 ## Shapes
 
-Corners are rounded by role rather than from a single scale (see [CLAUDE.md](CLAUDE.md#interface-decisions), "corner radii differ by role"). The code writes them as literals, recorded in `rounded`:
+Corners are rounded by role rather than from a single scale (see [src/CLAUDE.md](src/CLAUDE.md#interface-decisions), "corner radii differ by role"). The code writes them as literals, recorded in `rounded`:
 
 - **Thumb** (4px): thumbnails, the filmstrip, inline `code`, checkboxes and the focus ring's own corners.
 - **Inset** (5px): a shape inside another, such as the checked segment, the file chip's thumbnail and key caps.
@@ -357,7 +357,7 @@ Raised cards with a Line Strong border and a notice lift, rising 8px in 180ms, c
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep one filled Trim Yellow button per state, and name every other action as a `.link` (exceptions: the file chip and Copy; see [CLAUDE.md](CLAUDE.md#interface-decisions)). As built, the dock's two Quiet buttons are a third exception.
+- **Do** keep one filled Trim Yellow button per state, and name every other action as a `.link` (exceptions: the file chip and Copy; see [src/CLAUDE.md](src/CLAUDE.md#interface-decisions)). As built, the dock's two Quiet buttons are a third exception.
 - **Do** put Bracket Ink (`trim-ink`) on anything filled yellow, and give yellow controls the `trim-edge` inset outline.
 - **Do** use `trim-mark` for thin yellow marks, so they read in light.
 - **Do** move progress with `transform` (`scaleX`, `translateX`) and a 300ms linear transition.

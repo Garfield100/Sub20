@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { DISCORD_TIERS, NAME_TAIL, baseName, bitrate, clock, discordTier, engineOf, folderOf, megabytes, nameParts, parseClock, plain, plural, readSize, remaining, resolution, sizeName, sizeParts, span } from "./format.ts";
+import { DISCORD_TIERS, NAME_TAIL, baseName, bitrate, clock, discordTier, engineOf, folderOf, megabytes, nameParts, parseClock, plain, plural, readSize, readWhole, remaining, resolution, sizeName, sizeParts, span } from "./format.ts";
 
 describe("clock", () => {
   it("formats minutes and hours with rounded tenths", () => {
@@ -144,6 +144,20 @@ describe("readSize", () => {
   it("asks when a comma could mean thousands", () => {
     assert.equal(readSize("1,024").problem, "1,024 could mean 1024 or 1.024. Type it without a comma.");
     assert.equal(readSize("1,500 MB").problem, "1,500 could mean 1500 or 1.500. Type it without a comma.");
+  });
+});
+
+describe("readWhole", () => {
+  it("takes a comma or a point as grouping thousands, never as a fraction", () => {
+    for (const [text, number] of [
+      ["2500", 2500], [" 720 ", 720], ["2,500", 2500], ["2.500", 2500], ["1,280", 1280], ["12,000", 12000], ["2,500,000", 2500000],
+    ] as const) assert.equal(readWhole(text), number, JSON.stringify(text));
+  });
+
+  it("reads nothing else, so a slip isn't taken for another number", () => {
+    for (const text of ["", " ", "0", "-5", "words", "2,5", "2.5", "1,00", "2,5000", "0,500", "1280.5", "1,234.567", "1,234.5", "2500k", "1e3", "Infinity", ","]) {
+      assert.equal(readWhole(text), null, JSON.stringify(text));
+    }
   });
 });
 

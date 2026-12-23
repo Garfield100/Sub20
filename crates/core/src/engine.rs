@@ -10,7 +10,7 @@ use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
-use crate::command::{self, EncodeArgs, Pass};
+use crate::command::{self, EncodeArgs, Lead, Pass};
 use crate::cut::{self, Cut};
 use crate::encoders::{self, Encoder};
 use crate::error::{Error, IoContext, Result};
@@ -120,7 +120,18 @@ async fn canceled(cancel: &mut watch::Receiver<bool>) {
 /// Moves a file to the system's bin. The one way an original ever goes.
 type Bin = Box<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
 
-type Waiter = oneshot::Sender<std::result::Result<JobResult, String>>;
+/// Why a waiter got no result.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct Failure {
+    /// What the window shows, or [`CANCELED`].
+    pub message: String,
+    /// The same video can work later (`advice::passes`).
+    pub passes: bool,
+}
+
+type Outcome = std::result::Result<JobResult, Failure>;
+type Waiter = oneshot::Sender<Outcome>;
 
 struct Inner {
     settings: Arc<SettingsStore>,
@@ -291,10 +302,12 @@ impl Engine {
             return Ok(report.clone());
         }
         let tools = self.tools()?;
-        let report = Arc::new(hardware::detect(&tools).await);
-        // An FFmpeg that didn't answer makes every encoder look missing; that
-        // is not worth remembering, so the next call asks again.
-        if report.ffmpeg_version.is_some() {
+        let (report, answered) = hardware::detect(&tools).await;
+        let report = Arc::new(report);
+        // An FFmpeg that didn't answer makes encoders or the HDR filters look
+        // missing; that is not worth remembering, so an older report stays, or
+        // the next call asks again.
+        if answered {
             *slot = Some(report.clone());
         }
         Ok(report)
@@ -335,7 +348,7 @@ impl Engine {
     }
 
     /// Adds a job and also returns a receiver for its outcome.
-    pub fn submit_and_wait(&self, spec: JobSpec) -> (JobId, oneshot::Receiver<std::result::Result<JobResult, String>>) {
+    pub fn submit_and_wait(&self, spec: JobSpec) -> (JobId, oneshot::Receiver<Outcome>) {
         let (tx, rx) = oneshot::channel();
         (self.start(spec, Some(tx)), rx)
     }
@@ -360,19 +373,20 @@ impl Engine {
                 }
                 Err(Error::Canceled) => {
                     engine.inner.sink.emit(JobEvent::Canceled { id: job_id });
-                    Err(CANCELED.to_string())
+                    Err(Failure { message: CANCELED.to_string(), passes: true })
                 }
                 Err(error) => {
                     let out_dir = match &spec.output_dir {
                         Some(dir) => dir.clone(),
                         None => spec.input.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(".")),
                     };
-                    let message = crate::advice::explain(
-                        &error,
-                        &crate::advice::Situation { input: &spec.input, out_dir: &out_dir },
-                    );
-                    engine.inner.sink.emit(JobEvent::Failed { id: job_id, error: message.clone() });
-                    Err(message)
+                    let at = crate::advice::Situation { input: &spec.input, out_dir: &out_dir };
+                    let failure = Failure {
+                        message: crate::advice::explain(&error, &at),
+                        passes: crate::advice::passes(&error, &at),
+                    };
+                    engine.inner.sink.emit(JobEvent::Failed { id: job_id, error: failure.message.clone() });
+                    Err(failure)
                 }
             };
             if let Some(waiter) = waiter {
@@ -550,6 +564,15 @@ impl Engine {
         let mut size_retries = 0u32;
         let mut previous_size: Option<u64> = None;
         let mut cq_pending = spec.options.cq.filter(|_| planned.target_bytes.is_some() && !spec.options.audio_only);
+        let lead = match info.mpeg_clock.filter(|_| plan.trimmed && plan.start > 0.0) {
+            // Sound needs no keyframe, only the clock.
+            Some(clock) if spec.options.audio_only => Some(Lead { seconds: plan.start.min(0.5), clock }),
+            Some(clock) => tokio::select! {
+                lead = probe::lead(&tools, &input, plan.start) => lead.or(Some(Lead { seconds: plan.start, clock })),
+                _ = canceled(&mut cancel) => return Err(Error::Canceled),
+            },
+            None => None,
+        };
         let (size, reached, result_cq) = loop {
             attempts += 1;
             let cq = cq_pending.filter(|_| command::supports_cq(encoder));
@@ -594,6 +617,7 @@ impl Engine {
                     video_kbps,
                     cq,
                     hardware_decode,
+                    lead,
                     pass: *pass,
                     tone_map,
                 });
@@ -1288,6 +1312,45 @@ mod tests {
         std::fs::write(&first, b"x").unwrap();
         let second = output::free_name(dir.path(), "clip-10mb", "mp4");
         assert_eq!(second.file_name().unwrap(), "clip-10mb-2.mp4");
+    }
+
+    #[tokio::test]
+    async fn an_encoder_report_is_remembered_only_when_ffmpeg_gave_its_lists() {
+        // This FFmpeg answers `-version`, `-encoders` and `-filters` from files of those names,
+        // fails when the file isn't there, and encodes anything.
+        let (name, script) = if cfg!(windows) {
+            ("ffmpeg.cmd", "@if \"%3\"==\"-y\" exit /b 0\r\n@type \"%~dp0%3\"\r\n")
+        } else {
+            ("ffmpeg", "#!/bin/sh\n[ \"$3\" = -y ] || cat \"${0%/*}/$3\"\n")
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let answer = |question: &str, text: &str| std::fs::write(dir.path().join(question), text).unwrap();
+        let ffmpeg = dir.path().join(name);
+        std::fs::write(&ffmpeg, script).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&ffmpeg, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let engine = Engine::new(&dir.path().join("data"), &dir.path().join("work"), Vec::new(), Arc::new(|_| {}));
+        *engine.inner.tools.write().unwrap() = Some(Tools { ffprobe: ffmpeg.clone(), ffmpeg });
+
+        answer("-version", "ffmpeg version 9.0\n");
+        let report = engine.hardware(false).await.unwrap();
+        assert!(report.ffmpeg_version.is_some() && !report.works("libx264"), "it runs, but gave no list");
+        answer("-encoders", " V....D libx264  H.264\n");
+        let report = engine.hardware(false).await.unwrap();
+        assert!(report.works("libx264") && !report.tone_map, "asked again for the encoders");
+        answer("-filters", " .S zscale  V->V  Resize\n .. tonemap  V->V  Tone map\n");
+        let whole = engine.hardware(false).await.unwrap();
+        assert!(whole.works("libx264") && whole.tone_map, "asked again for the filters");
+        assert!(Arc::ptr_eq(&whole, &engine.hardware(false).await.unwrap()), "a whole answer is remembered");
+
+        std::fs::remove_file(dir.path().join("-encoders")).unwrap();
+        assert!(!engine.hardware(true).await.unwrap().works("libx264"));
+        assert!(Arc::ptr_eq(&whole, &engine.hardware(false).await.unwrap()), "and outlives a test that got no list");
+        answer("-encoders", " V....D libx264  H.264\n");
+        answer("-filters", " .. scale  V->V  Scale\n");
+        let plain = engine.hardware(true).await.unwrap();
+        assert!(!plain.tone_map);
+        assert!(Arc::ptr_eq(&plain, &engine.hardware(false).await.unwrap()), "having no HDR filters is an answer too");
     }
 
     #[test]

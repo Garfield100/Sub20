@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[cfg(feature = "engine")]
+use crate::command::Lead;
+#[cfg(feature = "engine")]
 use crate::error::{Error, Result};
 #[cfg(feature = "engine")]
 use crate::ffmpeg::{self, Tools};
@@ -50,6 +52,11 @@ pub struct MediaInfo {
     /// High dynamic range, from the video's transfer characteristics.
     #[serde(default)]
     pub hdr: Option<Hdr>,
+    /// What the clock of an MPEG stream (.ts, .m2ts, .mts, .mpg, .vob) says at
+    /// its beginning. FFmpeg's seek can land past the keyframe a trim needs
+    /// there (see `lead`). Only the engine asks.
+    #[serde(skip)]
+    pub mpeg_clock: Option<f64>,
 }
 
 /// The two HDR kinds phones, consoles and capture tools record.
@@ -251,6 +258,52 @@ fn read_held(root: &Value, sound: &[u32], clock: f64, mut packets: Vec<Packet>) 
     Held { picture: stated(&picture), sound: stated(&sound), packets }
 }
 
+/// Where to start decoding an MPEG stream to show it from `start`. FFmpeg
+/// seeks to the packet at the time asked for there, not to a keyframe before
+/// it: nothing can be decoded from there to the next keyframe, or at all after
+/// the last. So the keyframe is looked for in the packets, further back each
+/// time. With none found the lead is all of `start`: decoding from the
+/// beginning is slow and never wrong. None if FFprobe gives no answer.
+#[cfg(feature = "engine")]
+pub(crate) async fn lead(tools: &Tools, path: &Path, start: f64) -> Option<Lead> {
+    let (mut back, mut found) = (10.0, None);
+    loop {
+        let from = (start - back).max(0.0);
+        let interval = format!("+{from:.3}%+{:.3}", start - from);
+        let args = ["-select_streams", "V:0", "-show_entries", "format=start_time:packet=dts_time,flags", "-of", "csv"];
+        let Ok(listed) = ask(tools, path, 120, &[&args[..], &["-read_intervals", &interval]].concat()).await else {
+            return found;
+        };
+        let (clock, seconds) = read_lead(&listed, start);
+        found = Some(Lead { seconds: seconds.unwrap_or(start), clock });
+        if seconds.is_some() || from == 0.0 {
+            return found;
+        }
+        back *= 4.0;
+    }
+}
+
+/// The file's clock, and how far before `start` to begin: at the last keyframe
+/// but one, since a picture without whole keyframes (intra refresh) is built up
+/// from one to the next. By decoding time, the only one an MPEG program stream
+/// gives each packet. Half a second covers how far that is ahead of the time
+/// shown, and then the seek.
+#[cfg(any(feature = "engine", test))]
+fn read_lead(text: &str, start: f64) -> (f64, Option<f64>) {
+    let clock = text.lines().find_map(|line| line.trim().strip_prefix("format,")?.parse().ok()).unwrap_or(0.0);
+    let keyframes: Vec<f64> = text
+        .lines()
+        .filter_map(|line| {
+            let (time, flags) = line.strip_prefix("packet,")?.split_once(',')?;
+            let time = time.parse::<f64>().ok()? - clock;
+            (flags.starts_with('K') && time <= start - 0.5).then_some(time)
+        })
+        .collect();
+    let keyframe = keyframes.len().checked_sub(2).map(|i| keyframes[i]);
+    // Whole milliseconds, as FFmpeg is given them, so both seeks add up to `start`.
+    (clock, keyframe.map(|at| (((start - at + 0.5) * 1000.0).ceil() / 1000.0).min(start)))
+}
+
 fn is_cover(stream: &Value) -> bool {
     stream.pointer("/disposition/attached_pic").and_then(Value::as_i64) == Some(1)
 }
@@ -344,6 +397,8 @@ fn read(root: &Value, unreadable_audio: Vec<u32>) -> std::result::Result<MediaIn
         audio_tracks: sound.len() as u32,
         unreadable_audio,
         size_bytes: format.get("size").and_then(num).map(|v| v as u64).unwrap_or(0),
+        mpeg_clock: matches!(format.get("format_name").and_then(Value::as_str), Some("mpegts" | "mpeg"))
+            .then(|| format.get("start_time").and_then(num).unwrap_or(0.0)),
         ..MediaInfo::default()
     };
 
@@ -548,6 +603,33 @@ mod tests {
         assert_eq!(read_held(&root, &[0, 1], 3.0, listed).sound.end, Some(38.0), "mixed, the longest counts");
         let silent = json(r#"{"streams":[{"index":0,"codec_type":"video"}]}"#).unwrap();
         assert_eq!(read_held(&silent, &[], 0.0, Vec::new()), Held::default(), "FLV states no track's length");
+    }
+
+    #[test]
+    fn the_seek_goes_back_to_a_keyframe_the_picture_can_be_decoded_from() {
+        // A transport stream: its clock begins at 1.4 s.
+        let ts = "packet,4.4,K__,\npacket,4.433333,___,\npacket,7.4,K__,\r\npacket,10.4,K__,\npacket,13.4,K__,\nformat,1.4\n";
+        assert_eq!(read_lead(ts, 12.5), (1.4, Some(4.0)), "the last but one, at 9 s, and half a second");
+        assert_eq!(read_lead(ts, 12.25), (1.4, Some(6.75)), "one just before may be shown after it");
+        assert_eq!(read_lead(ts, 6.5), (1.4, Some(4.0)));
+        assert_eq!(read_lead(ts, 5.0), (1.4, None), "only one: a refreshed picture isn't whole yet");
+        assert_eq!(read_lead("packet,0.2,K__\npacket,0.4,K__\n", 1.0), (0.0, Some(1.0)), "never past the beginning");
+        assert_eq!(read_lead("packet,N/A,K__\npacket,N/A,K__\nformat,0.523311\n", 12.5), (0.523311, None));
+        let ps = "packet,3.4333,K__\npacket,6.4333,K__\nformat,0.5\n";
+        assert_eq!(read_lead(ps, 12.5), (0.5, Some(10.067)), "whole milliseconds");
+        assert_eq!(read_lead("", 12.5), (0.0, None));
+    }
+
+    #[test]
+    fn only_mpeg_streams_seek_late() {
+        let late = |name: &str| {
+            let format = format!(r#"{{"format_name":"{name}","start_time":"1.400000"}}"#);
+            parse(&format!(r#"{{"streams":[{{"codec_type":"video"}}],"format":{format}}}"#)).unwrap().mpeg_clock
+        };
+        assert_eq!((late("mpegts"), late("mpeg")), (Some(1.4), Some(1.4)));
+        for name in ["mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm", "flv", "avi", "asf", "mxf", "ogg"] {
+            assert_eq!(late(name), None, "{name}");
+        }
     }
 
     #[test]

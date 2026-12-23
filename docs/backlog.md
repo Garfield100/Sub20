@@ -5,7 +5,7 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 **Unpicked from the Phase 1 pick list** (P1-T6, owner, 2026-12-09; numbers are `docs/critique/pick.md`'s).
 - **18. No notice when a manual batch finishes** (`features.md` 7): now P7-T2.
 - **19. The plan row and dock wrap badly at 900×620** (`ui.md` 9, 12). S. The plan row (9) → #3.
-- **21. Write the as-built design differences into CLAUDE.md** (`ui.md`, "as built"): documentation only; the owner's call on each.
+- **21. Write the as-built design differences into `src/CLAUDE.md`** (`ui.md`, "as built"): documentation only; the owner's call on each.
 
 **The address on a subdomain** (plan 5's 5.4, set aside again by the owner, 2026-12-09): `sub20.amjad.sh` in place of `y4dd.github.io/Sub20`. Moving restarts search indexing.
 
@@ -13,7 +13,7 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **Package managers** (6.1): winget is P7-T4. Scoop, Flathub, AUR, one at a time.
 - **Smaller things asked for or left over** (6.4).
 - **New features** (6.5), with **words in one place** (3.7: the window's strings in one module, ready for translation; no behaviour change).
-- **Lite: VP9, and cutting a result** (CLAUDE.md, "Not in Lite yet").
+- **Lite: VP9, and cutting a result** (`src/lib/web/CLAUDE.md`, "Not in Lite yet").
 
 **From the Phase 1 critique, not on the pick list** (P1-T6, 2026-12-08). Each line names its finding in `docs/critique/`, which has the evidence and the fix. The pick list's unpicked items join these once the owner answers.
 - **A dragged handle seeks on every pointer move** (`performance.md` 7): far seeks take about 300 ms on a hard clip; show the filmstrip's frame while dragging. M, a taste round.
@@ -38,25 +38,27 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **An encoder that hangs is never noticed:** an encode has no time limit; Cancel works. M. FFmpeg 9.0.2 itself hung on a trim of one odd fragmented MP4 made for a test (P8-T2, tried outside the app).
 - **NVENC's quality features are off** (lookahead, adaptive quantisation, multipass). Needs a quality measure (SSIM or VMAF) that `perf` doesn't have, and the first aims measured again. M.
 - **200 filmstrips take about two minutes,** two at a time (`pick.md` 16, never moved here). S.
-- **The watch never tries again after a passing failure,** such as a full disk. S to M.
 
 **From Phase 6** (2026-12-21):
 - **Lite still grows a clip that already fits** (P6-T3): its planner can cap since P6-T9 (`encoder` in `planner.ts`), but Lite names no encoder, because a browser's isn't in the catalog and how much headroom it needs isn't measured. S to M.
 - **FFmpeg outlives a killed Sub20** (P6-T4): after a crash its encode runs on until it finishes, and the unfinished file goes only at a later start. A Windows job object that closes with the app would stop both. M.
-- **The number fields in Options take no comma** (P6-T6): `number` in `OptionsSheet.svelte`. Check-free. S.
 
 **From the critique before 1.0** (2026-12-22; [`docs/critique/before-1.0.md`](critique/before-1.0.md)):
 - **A clip wider than 4096 pixels always falls to the CPU** when its size is kept (finding 10, reproduced: 5120×1440 at 20 MB, "Width 5120 exceeds 4096" from `h264_nvenc`). The result is right, only slower. Plan within the encoder's limit, as Lite does (`plan_within`), once it is known which cards have which limit. S to M.
-- **An encoder list that didn't load is remembered as "nothing works"** (December research, 16; read, no trigger found): `built_in` in `hardware.rs` returns an empty list on a timeout. Don't remember an empty one. Check-free. S.
 - **WebView2 keeps its memory while minimised** (December research, 17): try its low-memory hint with `scripts/perf/window.mjs`; about 474 MB is the figure to beat. S to M.
 
 **From the site's design round** (P4-T8, 2026-12-23):
-- **The site has no 404 page:** a wrong address shows GitHub's own. A small `src/pages/404.astro` in the site's frame, with the way home and to the guides; check it under `/Sub20`. Check-free. S.
-- **The write-up has no way back to the guides,** and neither it nor `/download/` is marked in the nav. S.
-- **The kit's CSS and scripts ship as written** (Lighthouse: unminified, and they block the first paint). `site/public/assets` is never edited, so a step after the build would minify the copies in `dist`. S.
 - **Empty ground the owner may want back,** each in a settled layout: on a 1440 Mac, 315px under the story in `#lite` (a full screen; `#download` was let off that in November); on a 768×1024 tablet, about 190px over and under the hero, whose window is drawn at 0.42 (the phone's picture would fill it). Owner's call. S each.
-- **In a phone-narrow window on a Windows computer** the hero's installer note runs to two lines and its second lies over the window's faded top. S.
+- **The hero's demo shows a clip name the app no longer draws:** `19822f0` closed the gap before a cut name's tail ("clutc…ked.mp4"), after the demo was recorded, so `demo-wide.mp4`, `demo-narrow.mp4` and their first frames (`window.webp`, by 9 pixels, and `window-narrow.webp`, by 1) still have it. Record it again before 1.0 (`scripts/demo/capture.mts`, then `cut.mts`), then run `node scripts/site-pictures.mts` for the two pictures, and commit all four together, or the name jumps when the video starts. That first run also replaces `running.webp` and `running-narrow.webp`, whose app hasn't changed: the old ones caught the bar on its way to 42%. S.
+- **On a phone the clip strip cuts a long name to "… ke3.mov",** seen in `phone.webp`: `ClipRail.svelte` leaves the name 56px. S, a taste call.
 
 **From Phase 8** (2026-12-22):
+- **An MKV whose clock begins late is cut late** (suspected in P5-T2, reproduced 2026-12-23): one whose first picture and sound are at 1.4 s, trimmed from 4 s, begins at what the player shows at 5.4 s. FFmpeg counts `-ss` from the file's first packet, the player from the file's 0, and the length shown is 1.4 s too long. Recorders begin at 0; a stream copy that keeps its times doesn't. An MP4 with the same offset counts right in FFmpeg; how the player shows one isn't checked. S.
 - **A near miss is taken for the encoder's floor** (0.9.8's check on the graphics card): `when_over` steps down or goes to the CPU when a retry shrinks the file by under 5%, but after a miss of 1 to 5% the retry only asks for 3 to 7% less. 4 of 36 trims of a generated clip lost 1080p that way, or went to libx264; none of 42 trims of the owner's recordings did. Tried: also ask that the file is still over 5% too big; the unit tests pass, and 1080p is kept in 3 of the 5 cases tried (the other two miss again and end at 720p). Asking for more after a retry that didn't move may settle those. The write-up and `show-hn.md` state the 5% rule. S. Figures: `record.md`, "Short trims on `h264_nvenc`".
 - **`h264_nvenc` misses on short trims:** its first try was over in 19 of 42, against 5 of 26 whole clips, and each miss is a second encode. `plan::first_aim` gives it no margin; measure one on trims. S.
+- **A whole `.ts` with a still of over 10 s loses its picture after it** (P8-T5, 2026-12-23, made for a test, FFmpeg 9.0.2: 152 of 600 frames for a still of 40 s). FFmpeg takes the still for a fault in the clock (`-dts_delta_threshold`, 10 s). Trimmed, the same clip is right. A real recording like it hasn't been seen. S to M.
+- **A trim across a clock that starts again isn't noticed** (P8-T5, by its review): in a `.ts` of two recordings joined end to end, a trim up to the end of the first can carry the second's sound after it, and one across the join skips part of the second. FFprobe gives such a file the length its clock says, so the window shows it short too. A `shortcut:` in `command::seek`. M.
+- **A trim that begins inside a still shows nothing until the next picture** (P8-T5; FFmpeg 9.0.2, an MP4 and a `.ts`): trimmed 7 s before the end of a 40 s still, the result had no picture for its first 7 s, and with Replace the original goes, because P8-T2 compares only where tracks end. M.
+- **The folder watch's words** (its side job, 2026-12-23): the question about a pile says clips "arrived while Sub20 wasn't watching", which isn't true of ones being tried again; and a damaged video whose results folder is also gone is told about the folder only. S.
+- **What the window says when FFmpeg gives no list** (the encoder report's side job): formats stay greyed out until "Test again" or a restart, and an encoder test that ran out of time (25 s) is remembered as failed. S.
+- **Options' number fields** ignore what they can't read, such as "2500k", without a message. S.

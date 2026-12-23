@@ -1,7 +1,7 @@
 <script lang="ts">
   // How the videos are compressed. Everything here applies to the whole list.
   import { app, backend } from "../app.svelte";
-  import { engineOf, CODEC_LABEL } from "../format";
+  import { engineOf, readWhole, CODEC_LABEL } from "../format";
   import { DEFAULT_CQ, MAX_CQ, MIN_CQ, clampCq, parkCq, selectedEncoder } from "../cq";
   import type { Codec, Effort, EncoderStatus } from "../types";
   import Segmented from "./Segmented.svelte";
@@ -58,11 +58,6 @@
       o.maxHeight = 720;
     }
   }
-
-  const number = (text: string): number | null => {
-    const value = Number(text);
-    return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : null;
-  };
 
   const cqValue = $derived(clampCq(o.cq ?? o.cqValue ?? DEFAULT_CQ));
   const cqUnavailable = $derived(!!o.videoKbps || o.audioOnly);
@@ -304,7 +299,7 @@
         <label for="opt-kbps">Fixed bitrate</label>
         <div>
           <div class="suffix">
-            <input id="opt-kbps" class="field" inputmode="numeric" placeholder="Off" value={o.videoKbps ?? ""} onchange={(event) => setFixedBitrate(number(event.currentTarget.value))} />
+            <input id="opt-kbps" class="field" inputmode="numeric" placeholder="Off" value={o.videoKbps ?? ""} onchange={(event) => setFixedBitrate(readWhole(event.currentTarget.value))} />
             <span>kbps</span>
           </div>
           <p class="note">Encodes the picture at this bitrate and ignores the size limit.</p>
@@ -350,11 +345,11 @@
           <span class="label">Largest size</span>
           <div class="pair even">
             <div class="suffix">
-              <input class="field" inputmode="numeric" aria-label="Largest width" placeholder="Any" value={o.maxWidth ?? ""} onchange={(event) => (o.maxWidth = number(event.currentTarget.value))} />
+              <input class="field" inputmode="numeric" aria-label="Largest width" placeholder="Any" value={o.maxWidth ?? ""} onchange={(event) => (o.maxWidth = readWhole(event.currentTarget.value))} />
               <span>wide</span>
             </div>
             <div class="suffix">
-              <input class="field" inputmode="numeric" aria-label="Largest height" placeholder="Any" value={o.maxHeight ?? ""} onchange={(event) => (o.maxHeight = number(event.currentTarget.value))} />
+              <input class="field" inputmode="numeric" aria-label="Largest height" placeholder="Any" value={o.maxHeight ?? ""} onchange={(event) => (o.maxHeight = readWhole(event.currentTarget.value))} />
               <span>tall</span>
             </div>
           </div>

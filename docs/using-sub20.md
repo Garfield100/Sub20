@@ -67,7 +67,9 @@ offers the NVIDIA app's, Xbox Game Bar's and AMD Adrenalin's clip folders in
 one click when it finds them. There it can also keep watching from the tray
 after the window is closed, start in the tray when you sign in, and tell you
 when a clip is added or compressed, never during a game. Clips it compresses
-run at a lower priority than what you are doing.
+run at a lower priority than what you are doing. One that fails because the
+disk is full or the results folder is gone is tried again the next time Sub20
+starts, or when you change the watch's settings.
 
 ## How it stays under the limit
 

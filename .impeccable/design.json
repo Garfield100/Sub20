@@ -649,7 +649,7 @@
   ],
   "narrative": {
     "northStar": "The Cutting Bench",
-    "overview": "Sub20 is a dark workbench for one job: take a clip, mark what to keep, shrink it under a size, hand it on. The window is graphite (the background token is literally `bench`), the video sits in an even darker well, and almost nothing on screen has colour. The exception is the trim yellow. It draws the bracket that holds the kept range, and that bracket is also the empty-state drop target, the progress display and the app icon. Everything else stays neutral so the yellow keeps its meaning.\n\nDensity is that of a focused tool. One screen (title bar, clip list, stage, dock), sheets that slide in from the right for Options, Settings and History, and one primary button. Actions are named in words as underlined text links, not drawn as chrome. Type is quiet Hanken Grotesk with tabular figures, and Bricolage Grotesque is squeezed narrow for the few things that should be read first: the target size, the clip's name, the empty-state line.\n\nDark is the default because this is a place to look at video. Light follows the system and keeps the same structure, with a deep amber standing in wherever yellow has to read against white. The reasoning behind each rule lives in [CLAUDE.md, \"Interface decisions\"](CLAUDE.md#interface-decisions); this file records how the shipped window carries it out.",
+    "overview": "Sub20 is a dark workbench for one job: take a clip, mark what to keep, shrink it under a size, hand it on. The window is graphite (the background token is literally `bench`), the video sits in an even darker well, and almost nothing on screen has colour. The exception is the trim yellow. It draws the bracket that holds the kept range, and that bracket is also the empty-state drop target, the progress display and the app icon. Everything else stays neutral so the yellow keeps its meaning.\n\nDensity is that of a focused tool. One screen (title bar, clip list, stage, dock), sheets that slide in from the right for Options, Settings and History, and one primary button. Actions are named in words as underlined text links, not drawn as chrome. Type is quiet Hanken Grotesk with tabular figures, and Bricolage Grotesque is squeezed narrow for the few things that should be read first: the target size, the clip's name, the empty-state line.\n\nDark is the default because this is a place to look at video. Light follows the system and keeps the same structure, with a deep amber standing in wherever yellow has to read against white. The reasoning behind each rule lives in [src/CLAUDE.md, \"Interface decisions\"](src/CLAUDE.md#interface-decisions); this file records how the shipped window carries it out.",
     "keyCharacteristics": [
       "Graphite neutrals with a faint blue cast, layered by tone (bench, surface, raised, well), not by shadow.",
       "One reserved accent, the trim yellow, always with dark ink on it.",
@@ -660,7 +660,7 @@
     "rules": [
       {
         "name": "The Earned Yellow Rule",
-        "body": "`trim` belongs to the bracket and the few things that share its meaning. [CLAUDE.md](CLAUDE.md#interface-decisions) names four: the bracket, the primary action, the selected-clip marker and switched-on toggles. Never use it for decoration, headings or a second accent.",
+        "body": "`trim` belongs to the bracket and the few things that share its meaning. [src/CLAUDE.md](src/CLAUDE.md#interface-decisions) names four: the bracket, the primary action, the selected-clip marker and switched-on toggles. Never use it for decoration, headings or a second accent.",
         "section": "colors"
       },
       {
@@ -700,7 +700,7 @@
       }
     ],
     "dos": [
-      "**Do** keep one filled Trim Yellow button per state, and name every other action as a `.link` (exceptions: the file chip and Copy; see [CLAUDE.md](CLAUDE.md#interface-decisions)). As built, the dock's two Quiet buttons are a third exception.",
+      "**Do** keep one filled Trim Yellow button per state, and name every other action as a `.link` (exceptions: the file chip and Copy; see [src/CLAUDE.md](src/CLAUDE.md#interface-decisions)). As built, the dock's two Quiet buttons are a third exception.",
       "**Do** put Bracket Ink (`trim-ink`) on anything filled yellow, and give yellow controls the `trim-edge` inset outline.",
       "**Do** use `trim-mark` for thin yellow marks, so they read in light.",
       "**Do** move progress with `transform` (`scaleX`, `translateX`) and a 300ms linear transition.",

@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash, Skill
 
 You review one task's diff. You change no files, start no long-running process and open no browser.
 
-1. Read `CLAUDE.md` first: its **Project config**, including the Hard rules. Then read the task's section (`npm run task <ID>`).
+1. Read `CLAUDE.md` first: its **Project config**, including the Hard rules, and the `CLAUDE.md` of each folder the diff touches. Then read the task's section (`npm run task <ID>`).
 2. Review `git diff <start commit>` (the caller gives the commit). Read the connected code, not only the diff. If a code-review skill such as `ponytail:ponytail-review` is available, run it on that diff.
 3. Check each of the config's Hard rules that a script can't check against the diff.
 4. Check two more things:

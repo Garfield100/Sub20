@@ -623,6 +623,26 @@ describe("a screen reader's path", () => {
     await page.close();
   });
 
+  test("Options' number fields take a comma for thousands", async () => {
+    const { page, errors } = await open("?clips");
+    await page.getByLabel("Start time").waitFor();
+    await page.locator("button.options").click();
+    const sheet = page.getByRole("dialog", { name: "Options" });
+    await sheet.getByText("More", { exact: true }).click();
+    await sheet.getByRole("button", { name: "Set a width and height limit" }).click();
+    for (const [name, typed, read] of [["Fixed bitrate", "2,500", "2500"], ["Largest width", "1,920", "1920"], ["Largest height", "1,080", "1080"]] as const) {
+      const field = sheet.getByLabel(name);
+      await field.fill(typed);
+      await field.press("Tab");
+      assert.equal(await field.inputValue(), read, name);
+    }
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    assert.match(await page.locator('button[aria-haspopup="dialog"]').innerText(), /2500\s*kbps/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("the size picker offers Discord's four limits, a server boost being 100 MB", async () => {
     const { page, errors } = await open("?clips");
     await page.getByLabel("Start time").waitFor();
