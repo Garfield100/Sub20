@@ -98,7 +98,7 @@ Run it with `node --test src/lib/keyframes.test.ts`.
 
 **What happens:** when files are held over the empty window, the bracket grows from 720 px to 820 px by animating its width. A width transition lays the page out on every frame. The audit judged it low priority, since it only runs while files are held over an otherwise idle window.
 
-**What to do:** get the same movement with a transform (`scaleX`), the way the window's progress bar already moves ("Progress moves by transform" in CLAUDE.md), so the grips and bars don't stretch. The grips are drawn inside the bracket, so check that they keep their shape at both sizes. The bracket's entrance (`@keyframes open`, which grows it from 180 px) also animates width; leave it as it is unless you can change it the same way.
+**What to do:** get the same movement with a transform (`scaleX`), the way the window's progress bar already moves ("Progress moves by transform" in src/CLAUDE.md), so the grips and bars don't stretch. The grips are drawn inside the bracket, so check that they keep their shape at both sizes. The bracket's entrance (`@keyframes open`, which grows it from 180 px) also animates width; leave it as it is unless you can change it the same way.
 
 The drag-over is the one in scope.
 

@@ -32,11 +32,11 @@ All from your machine: Windows 11, RTX 5070 Ti laptop GPU, FFmpeg 9.0.2. "Record
 | Fact | Figure | Where it comes from |
 | --- | --- | --- |
 | Discord's free limit, tried by upload on 12 November 2026 | 20,971,000 bytes went through, 20,972,000 didn't (20 MiB is 20,971,520) | Record, "Settled first" |
-| Over the limit | Never saved. Measured after each encode, then encoded again lower, up to 2 more times per encoder and picture size | CLAUDE.md, "Engine decisions" |
+| Over the limit | Never saved. Measured after each encode, then encoded again lower, up to 2 more times per encoder and picture size | crates/core/CLAUDE.md |
 | First tries over the target, of 26 clip-and-size cases | `h264_nvenc` 5, `hevc_nvenc` 20, `av1_nvenc` 19 | Record, "First tries per encoder" (8 December 2026) |
 | The same, after aiming 7% under on the first try | `hevc_nvenc` 3, `av1_nvenc` 4 (`h264_nvenc` has no aim) | Record, "A first aim per encoder" (9 December 2026) |
 | `h264_nvenc`'s floor on a busy 720p30 clip, generated | About 620 kbps: asked for 300, it gave 624. Its coarsest constant quantiser, 51, gave 712. libx264, asked for 300, gave 292 | Record, "`h264_nvenc`'s floor" (9 December 2026) |
-| When a GPU encoder is at its floor | A retry that shrinks the file by less than 5%. Then one picture size smaller on the same encoder (720p at the least), and only then the CPU | CLAUDE.md, "Engine decisions" |
+| When a GPU encoder is at its floor | A retry that shrinks the file by less than 5%. Then one picture size smaller on the same encoder (720p at the least), and only then the CPU | crates/core/CLAUDE.md |
 | What that step saved on one generated clip at 20 MB | 24.7 s ending on libx264 at 1080p, against 18.2 s on `h264_nvenc` at 720p | Record, "A first aim per encoder" |
 | SVT-AV1 landed low on some clips | 60 to 69% of the target at its defaults; 90 to 93% on those with `undershoot-pct=5`, bar one easy clip; none of 26 over | Record, "SVT-AV1 held to its bitrate" (9 December 2026) |
 | A size too small for the length | Refused before it starts: 20 MB holds 37 minutes at most of a 2-hour video | Record, "Real clips" |

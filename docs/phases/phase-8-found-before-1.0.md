@@ -83,7 +83,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 
 **Acceptance.** Automated: unit tests for the move (untouched, changed, renamed), a window spec for the note. Manual: the paste above.
 
-### P8-T4: CLAUDE.md is true, and split by folder
+### P8-T4: CLAUDE.md is true, and split by folder [done 2026-12-23]
 **Depends on:** P8-T1, P8-T2. **Model:** Sonnet.
 
 `CLAUDE.md` is 88 KB, loaded whole by every session. About 63 KB of it is decisions that matter to one folder.
@@ -95,6 +95,12 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - **Correct what is wrong** (the critique's finding 9): the canonical link and `robots.txt`, signing for 1.0, the site's checks, `github_events` as it then stands, and "Planned next".
 
 **Acceptance.** Automated: `check`; a script run once that shows every line of the old file is in one of the new ones, apart from the corrections; the root file under 30 KB. Manual: none.
+
+**Built:** 2026-12-23. The root file went from 88 KB to 25 KB.
+- **No line was lost:** of the old file's 245 lines, 223 are in the new files word for word. The other 22 are headings, pointers and the corrections.
+- **Claude Code does load them:** reading `src/lib/web/media.ts` brought in `src/CLAUDE.md` and `src/lib/web/CLAUDE.md`. A search doesn't, so the root file says to read a folder's file before planning a change there.
+- **"Discord facts" stay in the root file,** since the engine, the window, Lite and the site all rest on them.
+- **Also wrong, and fixed:** the planner spec compares 36,000 cases, not the 10,500 in two launch drafts.
 
 ### P8-T5: A trimmed .ts keeps its first seconds of picture [done 2026-12-23]
 **Depends on:** none. **Model:** Opus. Found by P8-T2.

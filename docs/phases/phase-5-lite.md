@@ -1,6 +1,6 @@
 # Phase 5: Sub20 Lite past its gate
 
-**Status:** see `PLAN.md`. **Depends on:** Phase 0 (P0-T3's seam). May run beside Phases 3–4 in idle time. **Read first:** `CLAUDE.md` (Lite decisions), [`../plans/4-lite.md`](../plans/4-lite.md)
+**Status:** see `PLAN.md`. **Depends on:** Phase 0 (P0-T3's seam). May run beside Phases 3–4 in idle time. **Read first:** `src/lib/web/CLAUDE.md`, [`../plans/4-lite.md`](../plans/4-lite.md)
 
 ## Goal
 Lite's results stay under the limit across real clips, browsers and GPUs, and people are pointed at it. Serves priority 4.

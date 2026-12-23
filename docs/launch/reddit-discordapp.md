@@ -5,7 +5,7 @@ Numbers and where they come from:
 - Free limit 20 MB (20 MiB): a free account uploaded 20,971,000 bytes and was refused 20,972,000, 12 November 2026: docs/plans/record.md "Settled first".
 - The size picker's four limits, 20 MB Free, 50 MB Nitro Basic, 100 MB Server boost, 1 GB Nitro: the owner's check against Discord's own pages, P2-T5 and P2-T12 (9 December 2026); PLAN.md decisions log.
 - Nine of the owner's NVIDIA app clips over 20 MB came out under, at 88 to 99.7% of the limit: record.md "Real clips" (November 2026).
-- On a Windows computer H.264, HEVC and AV1 all played inline in Discord; on a phone H.264 and HEVC did and AV1 did not (owner's test, 15 November 2026): CLAUDE.md "Planned next", "Discord facts".
+- On a Windows computer H.264, HEVC and AV1 all played inline in Discord; on a phone H.264 and HEVC did and AV1 did not (owner's test, 15 November 2026): CLAUDE.md "Discord facts".
 -->
 
 **Status:** draft, not posted. **When:** Tuesday 16 February 2027, or a game community that day. This is the audience with the problem, and likely the strictest rules about self-promotion: if the rules forbid it, skip the post. Don't answer other people's threads with the link unless the rules allow it, and say it's yours when you do.

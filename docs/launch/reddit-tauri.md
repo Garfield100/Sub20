@@ -3,8 +3,8 @@
 <!--
 Numbers and where they come from:
 - Sub20's own process 7 MB, WebView2 214 MB idle, launch to a usable window 0.70 to 1.27 s (three runs): docs/plans/record.md "Performance (P1-T2)" (release test copy, Windows 11, 8 December 2026).
-- With no window the process is 8 to 9 MB, with no WebView2 processes: CLAUDE.md "Shell decisions" (the tray); record.md "In the tray with a watch on" (22 November 2026).
-- Everything else is a decision recorded in CLAUDE.md "Shell decisions": the loopback media server, the window built on a thread of its own, single-instance and the 150 ms batch, the NSIS hooks for "Open with", the updater and its relaunch arguments, FFmpeg as sidecars.
+- With no window the process is 8 to 9 MB, with no WebView2 processes: src-tauri/CLAUDE.md (the tray); record.md "In the tray with a watch on" (22 November 2026).
+- Everything else is a decision recorded in src-tauri/CLAUDE.md: the loopback media server, the window built on a thread of its own, single-instance and the 150 ms batch, the NSIS hooks for "Open with", the updater and its relaunch arguments, FFmpeg as sidecars.
 -->
 
 **Status:** draft, not posted. **When:** Tuesday 2 February 2027, or r/rust that day: one of the two.
@@ -37,5 +37,5 @@ Sub20 is a desktop app that trims a video and compresses it under a size limit, 
 
 Numbers, release build, Windows 11: the app's own process is 7 MB, WebView2 is about 214 MB when idle, and a window is usable in 0.70 to 1.27 s.
 
-Code: https://github.com/Y4dd/Sub20 (CLAUDE.md has the shell decisions in full).
+Code: https://github.com/Y4dd/Sub20 (src-tauri/CLAUDE.md has the shell decisions in full).
 ```

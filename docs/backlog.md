@@ -5,7 +5,7 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 **Unpicked from the Phase 1 pick list** (P1-T6, owner, 2026-12-09; numbers are `docs/critique/pick.md`'s).
 - **18. No notice when a manual batch finishes** (`features.md` 7): now P7-T2.
 - **19. The plan row and dock wrap badly at 900×620** (`ui.md` 9, 12). S. The plan row (9) → #3.
-- **21. Write the as-built design differences into CLAUDE.md** (`ui.md`, "as built"): documentation only; the owner's call on each.
+- **21. Write the as-built design differences into `src/CLAUDE.md`** (`ui.md`, "as built"): documentation only; the owner's call on each.
 
 **The address on a subdomain** (plan 5's 5.4, set aside again by the owner, 2026-12-09): `sub20.amjad.sh` in place of `y4dd.github.io/Sub20`. Moving restarts search indexing.
 
@@ -13,7 +13,7 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **Package managers** (6.1): winget is P7-T4. Scoop, Flathub, AUR, one at a time.
 - **Smaller things asked for or left over** (6.4).
 - **New features** (6.5), with **words in one place** (3.7: the window's strings in one module, ready for translation; no behaviour change).
-- **Lite: VP9, and cutting a result** (CLAUDE.md, "Not in Lite yet").
+- **Lite: VP9, and cutting a result** (`src/lib/web/CLAUDE.md`, "Not in Lite yet").
 
 **From the Phase 1 critique, not on the pick list** (P1-T6, 2026-12-08). Each line names its finding in `docs/critique/`, which has the evidence and the fix. The pick list's unpicked items join these once the owner answers.
 - **A dragged handle seeks on every pointer move** (`performance.md` 7): far seeks take about 300 ms on a hard clip; show the filmstrip's frame while dragging. M, a taste round.
