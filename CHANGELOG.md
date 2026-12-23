@@ -26,6 +26,14 @@ What changed in each release. The format follows
 - With two or more sound tracks, one that starts late or has a gap is now
   heard at the right time. It used to come out early. In Sub20 Lite, the
   other tracks no longer stop when the first one ends.
+- In Sub20 Lite, the sound after a gap plays at the right time in videos with
+  one sound track too. It used to come out early.
+- Sub20 Lite reads the length of `.ts` videos correctly, and a trimmed one no
+  longer opens with a moment of nothing.
+- Sub20 Lite offers the same sizes as the app: 20, 50 and 100 MB and 1 GB. A
+  list you changed yourself is kept. The same size saved twice no longer stops
+  the size picker and Settings from opening.
+- Sub20 Lite no longer shows a History button. It keeps no history.
 
 ## [0.9.7] - 2026-12-21
 
