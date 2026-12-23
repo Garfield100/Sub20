@@ -57,7 +57,7 @@ async fn main() {
     let mut report = None;
     for run in 1..=runs {
         let began = Instant::now();
-        let found = hardware::detect(&tools).await;
+        let (found, _) = hardware::detect(&tools).await;
         println!("detect run {run}: {:.2}s", began.elapsed().as_secs_f64());
         report = Some(found);
     }

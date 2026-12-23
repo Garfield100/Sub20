@@ -188,28 +188,28 @@ async fn test(tools: &Tools, encoder: Encoder) -> TestOutcome {
     Err(last_error)
 }
 
+/// One of the lists FFmpeg gives of itself (`-encoders`, `-filters`), or
+/// `None` when it didn't answer.
+async fn list(tools: &Tools, which: &str) -> Option<String> {
+    let mut cmd = tools.ffmpeg();
+    cmd.arg(which);
+    ffmpeg::run(&mut cmd, Duration::from_secs(15)).await.ok().filter(|out| out.ok).map(|out| out.stdout)
+}
+
 /// Whether this FFmpeg has the filters HDR tone mapping needs. `zscale`
 /// comes with the zimg library, which most full builds include.
-async fn can_tone_map(tools: &Tools) -> bool {
-    let mut cmd = tools.ffmpeg();
-    cmd.arg("-filters");
-    let Ok(out) = ffmpeg::run(&mut cmd, Duration::from_secs(15)).await else {
-        return false;
-    };
+async fn can_tone_map(tools: &Tools) -> Option<bool> {
+    let filters = list(tools, "-filters").await?;
     // Lines look like ` .S zscale   V->V   Apply resizing…`.
-    let names: HashSet<&str> = out.stdout.lines().filter_map(|line| line.split_whitespace().nth(1)).collect();
-    names.contains("zscale") && names.contains("tonemap")
+    let names: HashSet<&str> = filters.lines().filter_map(|line| line.split_whitespace().nth(1)).collect();
+    Some(names.contains("zscale") && names.contains("tonemap"))
 }
 
 /// Names of the encoders this FFmpeg build includes.
-async fn built_in(tools: &Tools) -> HashSet<String> {
-    let mut cmd = tools.ffmpeg();
-    cmd.arg("-encoders");
-    let Ok(out) = ffmpeg::run(&mut cmd, Duration::from_secs(15)).await else {
-        return HashSet::new();
-    };
+async fn built_in(tools: &Tools) -> Option<HashSet<String>> {
+    let encoders = list(tools, "-encoders").await?;
     // Lines look like ` V....D libx264   libx264 H.264 / AVC …`.
-    out.stdout
+    let names = encoders
         .lines()
         .filter_map(|line| {
             let mut parts = line.split_whitespace();
@@ -218,17 +218,24 @@ async fn built_in(tools: &Tools) -> HashSet<String> {
             let is_flags = flags.len() >= 6 && flags.chars().all(|c| c == '.' || c.is_ascii_uppercase());
             (is_flags && flags.starts_with('V')).then(|| name.to_string())
         })
-        .collect()
+        .collect();
+    Some(names)
 }
 
-/// Tests every encoder in the catalog. Takes a few seconds.
-pub async fn detect(tools: &Tools) -> Report {
+/// Tests every encoder in the catalog. Takes a few seconds. The second value
+/// is whether FFmpeg gave its version and both lists: without them, what the
+/// report calls missing may be there.
+pub async fn detect(tools: &Tools) -> (Report, bool) {
     let listed = built_in(tools).await;
+    let ffmpeg_version = tools.version().await;
+    let tone_map = can_tone_map(tools).await;
+    let answered = listed.is_some() && ffmpeg_version.is_some() && tone_map.is_some();
+    let listed = listed.unwrap_or_default();
     let mut report = Report {
         encoders: Vec::with_capacity(CATALOG.len()),
-        ffmpeg_version: tools.version().await,
+        ffmpeg_version,
         checked_at: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-        tone_map: can_tone_map(tools).await,
+        tone_map: tone_map.unwrap_or_default(),
     };
 
     // Families are tested side by side; encoders within one family take
@@ -291,7 +298,7 @@ pub async fn detect(tools: &Tools) -> Report {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    report
+    (report, answered)
 }
 
 #[cfg(test)]

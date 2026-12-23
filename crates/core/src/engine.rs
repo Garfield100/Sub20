@@ -291,10 +291,12 @@ impl Engine {
             return Ok(report.clone());
         }
         let tools = self.tools()?;
-        let report = Arc::new(hardware::detect(&tools).await);
-        // An FFmpeg that didn't answer makes every encoder look missing; that
-        // is not worth remembering, so the next call asks again.
-        if report.ffmpeg_version.is_some() {
+        let (report, answered) = hardware::detect(&tools).await;
+        let report = Arc::new(report);
+        // An FFmpeg that didn't answer makes encoders or the HDR filters look
+        // missing; that is not worth remembering, so an older report stays, or
+        // the next call asks again.
+        if answered {
             *slot = Some(report.clone());
         }
         Ok(report)
@@ -1174,6 +1176,45 @@ mod tests {
         std::fs::write(&first, b"x").unwrap();
         let second = output::free_name(dir.path(), "clip-10mb", "mp4");
         assert_eq!(second.file_name().unwrap(), "clip-10mb-2.mp4");
+    }
+
+    #[tokio::test]
+    async fn an_encoder_report_is_remembered_only_when_ffmpeg_gave_its_lists() {
+        // This FFmpeg answers `-version`, `-encoders` and `-filters` from files of those names,
+        // fails when the file isn't there, and encodes anything.
+        let (name, script) = if cfg!(windows) {
+            ("ffmpeg.cmd", "@if \"%3\"==\"-y\" exit /b 0\r\n@type \"%~dp0%3\"\r\n")
+        } else {
+            ("ffmpeg", "#!/bin/sh\n[ \"$3\" = -y ] || cat \"${0%/*}/$3\"\n")
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let answer = |question: &str, text: &str| std::fs::write(dir.path().join(question), text).unwrap();
+        let ffmpeg = dir.path().join(name);
+        std::fs::write(&ffmpeg, script).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&ffmpeg, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let engine = Engine::new(&dir.path().join("data"), &dir.path().join("work"), Vec::new(), Arc::new(|_| {}));
+        *engine.inner.tools.write().unwrap() = Some(Tools { ffprobe: ffmpeg.clone(), ffmpeg });
+
+        answer("-version", "ffmpeg version 9.0\n");
+        let report = engine.hardware(false).await.unwrap();
+        assert!(report.ffmpeg_version.is_some() && !report.works("libx264"), "it runs, but gave no list");
+        answer("-encoders", " V....D libx264  H.264\n");
+        let report = engine.hardware(false).await.unwrap();
+        assert!(report.works("libx264") && !report.tone_map, "asked again for the encoders");
+        answer("-filters", " .S zscale  V->V  Resize\n .. tonemap  V->V  Tone map\n");
+        let whole = engine.hardware(false).await.unwrap();
+        assert!(whole.works("libx264") && whole.tone_map, "asked again for the filters");
+        assert!(Arc::ptr_eq(&whole, &engine.hardware(false).await.unwrap()), "a whole answer is remembered");
+
+        std::fs::remove_file(dir.path().join("-encoders")).unwrap();
+        assert!(!engine.hardware(true).await.unwrap().works("libx264"));
+        assert!(Arc::ptr_eq(&whole, &engine.hardware(false).await.unwrap()), "and outlives a test that got no list");
+        answer("-encoders", " V....D libx264  H.264\n");
+        answer("-filters", " .. scale  V->V  Scale\n");
+        let plain = engine.hardware(true).await.unwrap();
+        assert!(!plain.tone_map);
+        assert!(Arc::ptr_eq(&plain, &engine.hardware(false).await.unwrap()), "having no HDR filters is an answer too");
     }
 
     #[test]

@@ -47,7 +47,6 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 
 **From the critique before 1.0** (2026-12-22; [`docs/critique/before-1.0.md`](critique/before-1.0.md)):
 - **A clip wider than 4096 pixels always falls to the CPU** when its size is kept (finding 10, reproduced: 5120×1440 at 20 MB, "Width 5120 exceeds 4096" from `h264_nvenc`). The result is right, only slower. Plan within the encoder's limit, as Lite does (`plan_within`), once it is known which cards have which limit. S to M.
-- **An encoder list that didn't load is remembered as "nothing works"** (December research, 16; read, no trigger found): `built_in` in `hardware.rs` returns an empty list on a timeout. Don't remember an empty one. Check-free. S.
 - **WebView2 keeps its memory while minimised** (December research, 17): try its low-memory hint with `scripts/perf/window.mjs`; about 474 MB is the figure to beat. S to M.
 
 **From the site's design round** (P4-T8, 2026-12-23):
