@@ -693,3 +693,23 @@ Two traps found and fixed in `fit.ts`:
 The home page was built on 13 November 2026 (plan 1 has the details). The
 screenshots under `site/public/img` were taken from the app on the mock
 backend.
+
+### Short trims on `h264_nvenc` (0.9.8's check on the graphics card, Windows 11, 23 December 2026)
+
+`main` at `bcca5ee`, through the `compress` example's `--trim`. RTX 5070 Ti laptop GPU, FFmpeg 9.0.2.
+
+**This week's fixes on the three NVENC encoders:** nine generated clips of 12 s (MP4, MKV and TS; a picture shorter than its sound; a second sound track that starts late; a TS and an MP4 cut in half; an MP4 whose picture dies at 5 s, and one whose sound does), whole and trimmed from 4 to 10 s, at 5 MB.
+- All 54 results are under the limit.
+- The halved MP4 and the two with a dead track are said to end early each time (18 of 18), with the right track and time; nothing else is. The halved TS states no length, so nothing can tell.
+- The trimmed TS begins 0.18 s late, the fault P8-T5 fixes.
+
+**The owner's recordings, read only:** 14 of them, each at 5 MB (1 to 9 s), 10 MB (2 to 17 s) and 20 MB (4 to 24 s), `h264_nvenc`.
+
+| Size | First try over | By |
+| --- | --- | --- |
+| 5 MB | 6 of 14 | 2.5 to 9.2% |
+| 10 MB | 7 of 14 | 0.8 to 7.4% |
+| 20 MB | 6 of 14 | 0.0 to 12.8% |
+
+- One retry was enough each time, landing at 93.0 to 99.9%. None changed the picture's size or the encoder.
+- "First tries per encoder" had 5 of 26 over, on whole clips.

@@ -54,4 +54,6 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 - **WebView2 keeps its memory while minimised** (December research, 17): try its low-memory hint with `scripts/perf/window.mjs`; about 474 MB is the figure to beat. S to M.
 
 **From Phase 8** (2026-12-22):
+- **A near miss is taken for the encoder's floor** (0.9.8's check on the graphics card): `when_over` steps down or goes to the CPU when a retry shrinks the file by under 5%, but after a miss of 1 to 5% the retry only asks for 3 to 7% less. 4 of 36 trims of a generated clip lost 1080p that way, or went to libx264; none of 42 trims of the owner's recordings did. Tried: also ask that the file is still over 5% too big; the unit tests pass, and 1080p is kept in 3 of the 5 cases tried (the other two miss again and end at 720p). Asking for more after a retry that didn't move may settle those. The write-up and `show-hn.md` state the 5% rule. S. Figures: `record.md`, "Short trims on `h264_nvenc`".
+- **`h264_nvenc` misses on short trims:** its first try was over in 19 of 42, against 5 of 26 whole clips, and each miss is a second encode. `plan::first_aim` gives it no margin; measure one on trims. S.
 - **One sound track with a hole plays early in Lite, and a trimmed MPEG-TS clip opens with nothing** (P8-T1): now P5-T2.
