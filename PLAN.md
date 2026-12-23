@@ -28,10 +28,10 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on U
 | 1 | The critique: performance, usability and UI, feature completeness, code quality, each as ranked findings; the owner picks | done |
 | 2 | The critique's fixes (the owner's picks, at most 8) | done |
 | 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
-| 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
+| 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T8 started 2026-12-23; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
 | 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | done (0.9.7 published 2026-12-22; T2 has an optional check on a real iPhone clip) |
-| 8 | Found before 1.0: the two faults the December critique reproduced, one Discord check, CLAUDE.md made true. Runs before P4-T7 | in progress: T1 and T2 done 2026-12-22, in no release yet; T5 started 2026-12-23; T3 and T4 proposed |
-| 5 | Lite past its gate (plan 4) | not started; T1 and T2 written (2026-12-22) for the idle weeks before 1.0, proposed |
+| 8 | Found before 1.0: the two faults the December critique reproduced, one Discord check, CLAUDE.md made true. Runs before P4-T7 | in progress: T1 and T2 done 2026-12-22, in no release yet; T5 started 2026-12-23, T4 follows it; T3 waits on its Discord check |
+| 5 | Lite past its gate (plan 4) | in progress: T1 and T2 run from 2026-12-23, in the idle weeks before 1.0 |
 | 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
 Check budget: 15 × 2 = **30 minutes** of manual checks per phase at most. Hardware and Discord steps are batched, spread across phases to fit.
@@ -62,15 +62,13 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md). Ph
 - 2026-12-22: **A critique before 1.0** (asked for by the owner): the plan, Phase 6's changes, Lite's encode path and the backlog's hard-rule items. It proposes Phase 8, P5-T1 and P5-T2; the owner's answers to the rest are pending (Open questions).
 - 2026-12-22: **P8-T1 and P8-T2 start now** (owner), aiming for a 0.9.8 before the wait for testers ends on 10 January. Its tag is still the owner's word.
 - 2026-12-23: **P8-T5 starts, ahead of 0.9.8** (owner): P8-T2 found that trimming a `.ts` recording can lose the first seconds of its picture unsaid.
+- 2026-12-23: **Finish the plan and polish the site** (owner): everything that needs nobody runs now. P5-T1, P5-T2 and P8-T4 are taken, P4-T8 is kept and rewritten as the site's polish, and the check-free bugs in the backlog are side jobs. Features stay after 1.0; tags, posts and the site's deploy stay the owner's.
 
 ---
 
 ## Open questions
 From the critique of 2026-12-22 ([`docs/critique/before-1.0.md`](docs/critique/before-1.0.md)). Nothing here is decided; each has a recommendation.
-1. **P8-T3 and P8-T4?** T3 is the shipped AV1 profile, after its Discord check. T4 moves most of `CLAUDE.md` into files per folder, which changes what every session loads. *Yes to both.*
-2. **0.9.8 once P8-T5 is in?** It would carry P6-T5, P6-T9 and Phase 8's fixes to testers before 10 January. *Yes; the tag is the owner's word.*
-3. **Y4dd/Sub20#9,** an optional constant-quality first try: the owner answers on the pull request first.
-4. **Drop P4-T8,** the site's design round? Its gate's scripts are gone, and all 13 pages were checked on 21 December. *Yes.*
-5. **Close P6-T2** as "not tried on a real iPhone clip"? Its must-pass check may never get a clip, and an open one holds later phases back. *Yes; a clip that turns up becomes a bug report or nothing.*
-6. **P5-T1 and P5-T2 now,** while Phase 4 waits on dates? They need nobody. *Yes.*
-7. **`docs/research/`** (the December research, not committed): keep it on this machine, or take the other projects' names out and commit it? *Keep it here; what it found now has a home in the plan.*
+1. **0.9.8 once P8-T5 is in?** It would carry P6-T5, P6-T9 and Phase 8's fixes to testers before 10 January. *Yes; the tag is the owner's word.*
+2. **Y4dd/Sub20#9,** an optional constant-quality first try: the owner answers on the pull request first.
+3. **Close P6-T2** as "not tried on a real iPhone clip"? Its must-pass check may never get a clip, and an open one holds later phases back. *Yes; a clip that turns up becomes a bug report or nothing.*
+4. **`docs/research/`** (the December research, not committed): keep it on this machine, or take the other projects' names out and commit it? *Keep it here; what it found now has a home in the plan.*

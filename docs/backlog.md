@@ -42,7 +42,7 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 
 **From Phase 6** (2026-12-21):
 - **Lite still grows a clip that already fits** (P6-T3): its planner can cap since P6-T9 (`encoder` in `planner.ts`), but Lite names no encoder, because a browser's isn't in the catalog and how much headroom it needs isn't measured. S to M.
-- **The changelog page has two `h1`s** (P6-T7). Check-free. S.
+- **The changelog page has two `h1`s** (P6-T7): now P4-T8.
 - **Lite can hold the same size twice, and keeps the old size list:** now P5-T1.
 - **FFmpeg outlives a killed Sub20** (P6-T4): after a crash its encode runs on until it finishes, and the unfinished file goes only at a later start. A Windows job object that closes with the app would stop both. M.
 - **The number fields in Options take no comma** (P6-T6): `number` in `OptionsSheet.svelte`. Check-free. S.
@@ -56,5 +56,4 @@ Work found along the way that no phase holds yet: audit findings past a phase's 
 
 **From Phase 8** (2026-12-22):
 - **A local `check` can pass on another worktree's code** (reported by P8-T1, whose encode test ran from a binary without it; not reproduced again): worktrees share one cargo folder and cargo's hash ignores the workspace path, so an artifact another worktree built can count as fresh. The lock in `scripts/cargo.mjs` only stops them running at once. CI is not affected. Until it is fixed, give a worktree its own `CARGO_TARGET_DIR` when two sessions build at once. Give each worktree a folder of its own, or make the wrapper rebuild the workspace's crates when the worktree changed. Check-free. S to M.
-- **One sound track with a hole plays early in Lite** (P8-T1): what follows a 3 s hole comes 3 s early, through Mediabunny's own path. The app is right. Sending such a clip through `mix` would fix it; it fits P5-T2, whose spec can test it. S to M.
-- **A trimmed MPEG-TS clip in Lite begins with a moment of nothing** (P8-T1): the trim counts from the file's own clock (1.4 s in the test clip), so a result opened with 0.4 s of nothing. It was so before. S.
+- **One sound track with a hole plays early in Lite, and a trimmed MPEG-TS clip opens with nothing** (P8-T1): now P5-T2.

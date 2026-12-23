@@ -6,7 +6,7 @@
 Lite's results stay under the limit across real clips, browsers and GPUs, and people are pointed at it. Serves priority 4.
 
 ## In scope
-T1 and T2 below, which need nobody and fit the idle weeks before 1.0 (proposed 2026-12-22, from [`../critique/before-1.0.md`](../critique/before-1.0.md)). Then, as an outline, from the archived plan 4: real clips through lite-lab on this machine (4.1; 13 NVIDIA clips passed in November, OBS, iPhone and Android clips are missing), a way to test on other devices (4.2, written as part 9 of `docs/testing.md`), reading the results (4.3), pointing people at Lite once the gate passes (4.4), and the browsers, cards, Discord and a phone end to end, in one batched sitting.
+T1 and T2 below, which need nobody and fit the idle weeks before 1.0 (taken 2026-12-23, owner; from [`../critique/before-1.0.md`](../critique/before-1.0.md)). Then, as an outline, from the archived plan 4: real clips through lite-lab on this machine (4.1; 13 NVIDIA clips passed in November, OBS, iPhone and Android clips are missing), a way to test on other devices (4.2, written as part 9 of `docs/testing.md`), reading the results (4.3), pointing people at Lite once the gate passes (4.4), and the browsers, cards, Discord and a phone end to end, in one batched sitting.
 
 ## Out of scope
 VP9 and cutting a result in Lite (backlog) unless the critique picked them. Pointing people at Lite before its gate passes.
@@ -38,6 +38,10 @@ Lite is one click from the site's hero. Three faults from the backlog, each smal
 - a sound track that can't be read is left out (P6-T2's renamed boxes);
 - P8-T1's three clips have the beep in its place;
 - a PQ clip isn't grey.
+
+**Two faults P8-T1 found, fixed here because the spec can hold them:**
+- **One sound track with a hole plays early:** what follows a 3 s hole comes 3 s early, through Mediabunny's own path. `mix` already keeps time, so send such a clip through it.
+- **A trimmed MPEG-TS clip begins with a moment of nothing:** the trim counts from the file's own clock (1.4 s in the test clip), so a result opened with 0.4 s of nothing.
 
 Skip with a reason where the browser encodes no video, and say in the report whether CI's Chrome does. Delete the two `shortcut:` comments the spec answers.
 

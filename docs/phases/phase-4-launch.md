@@ -340,20 +340,21 @@ The AppImage's update is unchecked: the Arch sitting was skipped.
 - **Automated:** CI and the dry run; the read of the draft; the live site's links.
 - **Manual:** the sitting. **Blocks:** the posts. A failure becomes a fix and 1.0.1 before T3's calendar starts.
 
-### P4-T8: The design round: the site after the launch changes
-**Depends on:** P4-T2, P4-T5, P4-T6. **Model:** Opus.
+### P4-T8: The design round: polish the site
+**Depends on:** P4-T2, P4-T5. **Model:** Opus.
 
-CLAUDE.md's one design round per phase. Phase 4 doesn't change the window, so the round covers the site:
-- an Impeccable critique of the home page, with the demo and numbers, and of T2's page;
-- the site's gate at its usual sizes.
+**Rewritten 2026-12-23** (owner: "polishing the website"): it runs now, without P4-T6's numbers, and doesn't use the old gate, whose scripts are gone from this machine.
 
-**Fixes:** at most three fix tasks, added after this one. Every other finding goes to `docs/backlog.md`.
-
-**If T5 and T6 changed nothing** (no recording, no numbers), propose skipping the round, as Phase 3 did, with a decisions-log line.
+**Look first, then fix.** Four critique rounds shaped the home page in November, and `CLAUDE.md`'s "Site decisions" holds what was settled. So this finishes the page; it doesn't redesign it.
+- **An Impeccable critique** of the home page, the download page, one guide, the compare page and the write-up (`/exact-file-size/`), at 1440, 1024, 768 and 390 wide, in both states of the download list, with and without JavaScript, and as a phone, a Mac and a Windows computer (`data-os`, `data-lite`).
+- **Measures in the gate's place:** the build; axe on every page; Lighthouse on a phone for the home page, a guide and the write-up (November: 95 and 97); every internal link; no page wider than its screen from 320 to 2560.
+- **Fix what is wrong or unfinished:** broken or cramped layouts, text that is hard to read or to scan, unclear next steps, uneven spacing, slow or missing pictures, states nobody drew (focus, hover, reduced motion, printing), and the changelog page's two `h1`s (backlog).
+- **Don't change** the hero's composition, the palette, the fonts, the demo the owner picked, or a waived finding. If one of these deserves a change, say so in the report with a picture.
+- **Words:** nothing invented, and every claim as the app does it today. `GUIDES.checked` moves only for a guide read against the app.
 
 **Acceptance.**
-- **Automated:** the gate.
-- **Manual:** none. A fix task with a taste result adds one taste step, about 3 minutes.
+- **Automated:** the measures above, before and after, in the `Built:` line; no measure gets worse.
+- **Manual:** none. Before and after pictures of what changed go to the owner with the report.
 
 ### P4-T9: Issue #2: the number and path helpers' tests [done 2026-12-09]
 **Depends on:** none. **Model:** Sonnet.
