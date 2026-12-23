@@ -6,16 +6,42 @@
 Lite's results stay under the limit across real clips, browsers and GPUs, and people are pointed at it. Serves priority 4.
 
 ## In scope
-Outline; briefs from the archived plan 4 when this phase starts: real clips through lite-lab on this machine (4.1), a way to test on other devices (4.2), reading the results (4.3), pointing people at Lite once the gate passes (4.4), the browsers, cards, Discord and a phone end to end, in one batched sitting.
+T1 and T2 below, which need nobody and fit the idle weeks before 1.0 (proposed 2026-12-22, from [`../critique/before-1.0.md`](../critique/before-1.0.md)). Then, as an outline, from the archived plan 4: real clips through lite-lab on this machine (4.1; 13 NVIDIA clips passed in November, OBS, iPhone and Android clips are missing), a way to test on other devices (4.2, written as part 9 of `docs/testing.md`), reading the results (4.3), pointing people at Lite once the gate passes (4.4), and the browsers, cards, Discord and a phone end to end, in one batched sitting.
 
 ## Out of scope
-VP9 and cutting a result in Lite (backlog) unless the critique picked them.
+VP9 and cutting a result in Lite (backlog) unless the critique picked them. Pointing people at Lite before its gate passes.
 
 ---
 
 ## Tasks
 
-Written when this phase starts.
+**Order:** T1, then T2 (both may touch `src/lib/web/`). T2 after P8-T1, whose sound fix it tests. The rest is written when the gate's testers and clips are in reach. **Check budget:** none for T1 and T2.
+
+### P5-T1: Lite's known faults
+**Depends on:** none. **Model:** Opus.
+
+Lite is one click from the site's hero. Three faults from the backlog, each small:
+- **The same size twice** (added before P6-T6) stops the size picker and Settings from drawing. Drop repeats when the settings load (`loadSettings` in `web/backend.ts`), as `tidy()` does on the desktop.
+- **The old size list:** a returning visitor still sees 500 MB and not 100 MB. Move an untouched old default list on, as `tidy()` does. A new visitor gets 10, 20, 50 and 100 MB, the desktop 20, 50, 100 MB and 1 GB: make them the same, or write down why not.
+- **History shows,** though `can.history` is false: nothing in the window reads the flag (`TitleBar.svelte`, and the `h` key if it opens it).
+
+**Acceptance.** Automated: a unit test for the loaded settings (repeats, an old list, an edited one), and a `?lite` window spec that History isn't offered. Manual: none.
+
+### P5-T2: Lite's encode path under test
+**Depends on:** P5-T1, P8-T1. **Model:** Opus.
+
+`fit.ts` says in two comments that no spec covers it, and Mediabunny updates are checked by hand. The critique ran the real `fit` in headless Edge through the e2e harness: open `lite-lab.html`, set the file, import `fit`, `probe` and the planner in the page, and read the result back with FFprobe.
+
+**Build:** one spec on clips FFmpeg generates, small enough for CI:
+- under the limit, with the length asked for, whole and trimmed;
+- no title, location, track name or language from the source, in MP4 and MKV;
+- a sound track that can't be read is left out (P6-T2's renamed boxes);
+- P8-T1's three clips have the beep in its place;
+- a PQ clip isn't grey.
+
+Skip with a reason where the browser encodes no video, and say in the report whether CI's Chrome does. Delete the two `shortcut:` comments the spec answers.
+
+**Acceptance.** Automated: the spec, here and in CI's Window job. Manual: none.
 
 ---
 

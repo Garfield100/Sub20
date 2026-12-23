@@ -30,21 +30,22 @@ As `CLAUDE.md`'s Environment: Windows 11 with an RTX 5070 Ti (verified), CI on U
 | 3 | Reliability and the beta's close: plans 3 and 7's open work, one hardware sitting | built (T7 closes on 10 January 2027 with whatever has come in; T8 waits on SignPath, which holds nothing) |
 | 4 | 1.0 and the launch (plan 5) | in progress (T1, T5, T9 done; T2, T3, T4 built; T7, the 1.0.0 release, is planned for 12 January 2027, after Phase 6) |
 | 6 | Safe before 1.0: the faults the December research found, true public words, 0.9.7. Runs before Phase 4 ends | done (0.9.7 published 2026-12-22; T2 has an optional check on a real iPhone clip) |
-| 5 | Lite past its gate (plan 4) | not started |
+| 8 | Found before 1.0: the two faults the December critique reproduced, one Discord check, CLAUDE.md made true. Runs before P4-T7 | in progress: T1 and T2 started 2026-12-22; T3 and T4 proposed |
+| 5 | Lite past its gate (plan 4) | not started; T1 and T2 written (2026-12-22) for the idle weeks before 1.0, proposed |
 | 7 | Small things after 1.0: copy all, finished notices, paste to add, winget, the Store question | not started |
 
 Check budget: 15 × 2 = **30 minutes** of manual checks per phase at most. Hardware and Discord steps are batched, spread across phases to fit.
 
 ### The owner, now
-- Open the installed Sub20 and check it offers 0.9.7.
-- Send the beta message (`docs/launch/beta-post.md`).
+- **First: send the beta message** (`docs/launch/beta-post.md`, about 10 minutes). The wait for testers ends on 10 January, over the holidays, and nothing else in the plan brings one.
+- Open the installed Sub20 and check it offers 0.9.7. In the same sitting, paste one MKV into Discord (`docs/manual-tests/P8-T3.md`).
+- Answer Y4dd/Sub20#9.
+- Open the triage task at claude.ai/code/routines and check its GitHub trigger: it has no run on record, and #9 got neither a label nor an acknowledgement.
 
 ---
 
 ## Decisions log
-Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
-- 2026-12-09: **Phase 2 built; Phase 3 planned** (8 tasks, from plans 3 and 7, the backlog and no GitHub issues). **Phase 3 skips its design round:** it changes almost no interface (T5's focus and `inert`), and Phase 2's audit (P2-T9) just ran.
-- 2026-12-09: **Discord's tiers checked** (owner, P2-T5): Free 20 MB, Nitro Basic 50 MB, Nitro 1 GB; server boosts give 50 MB at level 2 and 100 MB at level 3, so the "Server boost" preset becomes 100 MB and 500 MB goes (P2-T12). Phase 2's taste checks passed. No must-pass waits before Phase 3 now, so Phase 4 may be planned.
+Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md). Phases 2 and 6: [`docs/decisions/phase-2-and-6.md`](docs/decisions/phase-2-and-6.md).
 - 2026-12-09: **Phase 4 planned** (8 tasks; the launch). P3-T6's Windows half passed (owner); its Arch half waits. Phase 4 keeps its design round (T8): it changes the site.
 - 2026-12-09: **Phase 4's questions answered** (owner): the address stays `y4dd.github.io/Sub20` (P4-T1 dropped, 5.4 to the backlog); **1.0 ships unsigned**, signing in a 1.0.x if SignPath grants it, so P3-T8 no longer holds Phase 3's close or 1.0; **no visit counter** on the site; the demo is an animation drawn from the window; the routine promises two-day answers for a month, a public Project and five good first issues, with no release cadence; the site deploys on `v*` tags; the phone videos wait for Lite; the posts say only NVIDIA was tried. `P3-T2 passes` (owner).
 - 2026-12-09: **Issue #2 taken into the plan** (owner) as P4-T9; #1 assigned to its volunteer, XiaoBeiAjie.
@@ -55,13 +56,20 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md).
 - 2026-12-21: **Phase 6 planned, ahead of 1.0** (owner): three faults reproduced in the engine (a clip's location kept in the result, an undecodable second sound track failing the job, a clip that fits growing to fill the limit), three found by reading, the public words, and 0.9.7. **Phase 7 planned, after 1.0**: five small tasks, with a four-rule test for features in its file. No feature goes in before 1.0.
 - 2026-12-21: **One post a week from 26 January 2027**, in place of the 17-day calendar (owner): the owner has two 15-minute sittings a week. Any Hacker News text is written by the owner, never drafted: the site bans generated text.
 - 2026-12-21: **A root page and canonical links** (owner): `Y4dd/y4dd.github.io` is a repository of its own, holding a small page and a `robots.txt` that names `/Sub20/sitemap-0.xml`, because Search Console had not fetched the sitemap for weeks and Google showed the site as "GitHub Pages documentation". Every page of the site also names itself as canonical (P6-T7), which reverses "no canonical until there is a domain". The page says Linux is untested: change it when that changes.
-- 2026-12-21: **The plan row shows the bitrate the encode uses** (owner), as P6-T9, for 1.0 and not 0.9.7: P6-T3's cap made the shown number too high for clips that already fit. It is Phase 6's ninth task, one over the usual eight.
-- 2026-12-21: **0.9.7 also waits for Copy diagnostics to leave out the source's metadata** (P6-T1's follow-up): FFmpeg's log can hold a clip's location, and the beta asks people to paste it in public.
 - 2026-12-22: **The inbox runs once a day** (owner), at about 09:07, and at each sitting, in place of every 20 minutes.
 - 2026-12-22: **0.9.7 published** (owner), and the site with it, the write-up included. Checked live: the update feed says 0.9.7, all 13 pages answer and name themselves as canonical, and every download link on the site works.
 - 2026-12-22: **The Intel and AMD issue is open** (owner): Y4dd/Sub20#8, "help wanted", from `docs/launch/beta-post.md`. Indexing was requested in Search Console for five guides, the download page and the write-up.
+- 2026-12-22: **A critique before 1.0** (asked for by the owner): the plan, Phase 6's changes, Lite's encode path and the backlog's hard-rule items. It proposes Phase 8, P5-T1 and P5-T2; the owner's answers to the rest are pending (Open questions).
+- 2026-12-22: **P8-T1 and P8-T2 start now** (owner), aiming for a 0.9.8 before the wait for testers ends on 10 January. Its tag is still the owner's word.
 
 ---
 
 ## Open questions
-- None.
+From the critique of 2026-12-22 ([`docs/critique/before-1.0.md`](docs/critique/before-1.0.md)). Nothing here is decided; each has a recommendation.
+1. **The rest of Phase 8?** T3 is the shipped AV1 profile, after its Discord check. T4 moves most of `CLAUDE.md` into files per folder, which changes what every session loads. *Yes to both.*
+2. **Does 1.0 wait for T1 and T2 if they are late?** The rule that holds 1.0 names crashes, lost files and the limit: T2 arguably falls under it, T1 doesn't. *Yes; they should land well before.*
+3. **Y4dd/Sub20#9,** an optional constant-quality first try: the owner answers on the pull request first.
+4. **Drop P4-T8,** the site's design round? Its gate's scripts are gone, and all 13 pages were checked on 21 December. *Yes.*
+5. **Close P6-T2** as "not tried on a real iPhone clip"? Its must-pass check may never get a clip, and an open one holds later phases back. *Yes; a clip that turns up becomes a bug report or nothing.*
+6. **P5-T1 and P5-T2 now,** while Phase 4 waits on dates? They need nobody. *Yes.*
+7. **`docs/research/`** (the December research, not committed): keep it on this machine, or take the other projects' names out and commit it? *Keep it here; what it found now has a home in the plan.*
