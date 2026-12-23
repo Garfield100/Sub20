@@ -125,6 +125,7 @@ async fn main() {
             device: report.device(name),
             video_kbps: plan::first_try(&planned, encoder, &info, false),
             hardware_decode: opts.hardware_decode,
+            lead: None,
             pass: Pass::Single,
             tone_map: info.hdr.is_some() && report.tone_map,
         });

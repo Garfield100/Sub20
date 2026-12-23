@@ -17,6 +17,10 @@ What changed in each release. The format follows
 - The same goes for a video whose picture stops while its sound goes on, or
   the other way round. A muted clip whose sound ran on is no longer said to
   end early.
+- Trimming a `.ts`, `.m2ts`, `.mts`, `.mpg` or `.vob` video no longer loses
+  the picture at the start of the part you keep, which could be all of it near
+  the end of the video. The still pictures and the strip under the video are
+  right for these too.
 - When the disk is full, or the video or the results folder is gone, Sub20
   says so at once instead of trying again on the processor first.
 - With two or more sound tracks, one that starts late or has a gap is now

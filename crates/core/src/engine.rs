@@ -10,7 +10,7 @@ use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
-use crate::command::{self, EncodeArgs, Pass};
+use crate::command::{self, EncodeArgs, Lead, Pass};
 use crate::cut::{self, Cut};
 use crate::encoders::{self, Encoder};
 use crate::error::{Error, IoContext, Result};
@@ -549,6 +549,15 @@ impl Engine {
         let mut attempts = 0u32;
         let mut size_retries = 0u32;
         let mut previous_size: Option<u64> = None;
+        let lead = match info.mpeg_clock.filter(|_| plan.trimmed && plan.start > 0.0) {
+            // Sound needs no keyframe, only the clock.
+            Some(clock) if spec.options.audio_only => Some(Lead { seconds: plan.start.min(0.5), clock }),
+            Some(clock) => tokio::select! {
+                lead = probe::lead(&tools, &input, plan.start) => lead.or(Some(Lead { seconds: plan.start, clock })),
+                _ = canceled(&mut cancel) => return Err(Error::Canceled),
+            },
+            None => None,
+        };
         let (size, reached) = loop {
             attempts += 1;
             let passes: &[Pass] = if !spec.options.audio_only && command::uses_two_passes(encoder, &spec.options) {
@@ -569,6 +578,7 @@ impl Engine {
                     device: report.device(encoder.name),
                     video_kbps,
                     hardware_decode,
+                    lead,
                     pass: *pass,
                     tone_map,
                 });

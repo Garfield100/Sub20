@@ -96,7 +96,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 
 **Acceptance.** Automated: `check`; a script run once that shows every line of the old file is in one of the new ones, apart from the corrections; the root file under 30 KB. Manual: none.
 
-### P8-T5: A trimmed .ts keeps its first seconds of picture
+### P8-T5: A trimmed .ts keeps its first seconds of picture [done 2026-12-23]
 **Depends on:** none. **Model:** Opus. Found by P8-T2.
 
 **Reproduced** (2026-12-23, plain FFmpeg 9.0.2): a 15 s H.264 `.ts` with a keyframe every 3 s, trimmed from 4 s for 6 s the way `command.rs` does it (`-ss` before `-i`), has no picture for its first 2.0 s: 119 frames of 180, under whole sound. The same video as an MP4 is right. The seek lands past the keyframe it needs, and what comes before the next one can't be decoded. Nothing is said, so with Replace the original goes to the bin. P8-T2 compares only where tracks end, so it doesn't see this.
@@ -107,6 +107,17 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - Look at the same seek elsewhere: still frames, filmstrips, and a `.ts` trimmed inside a long still, which showed picture from after it (P8-T2).
 
 **Acceptance.** Automated: an e2e encode of the clip above, trimmed between keyframes and after the last one, with its picture from the first frame and in time with its sound. Manual: none.
+
+**Built:** 2026-12-23. The e2e test fails without the engine's part ("the picture starts at 1.966667 s") and without the stills' part.
+- **Which formats:** `.ts`, `.m2ts`, `.mts`, `.mpg`, `.mpeg` and `.vob`, on FFmpeg 9.0.2 and 6.1.1 alike. FLV, AVI, WMV, MXF, OGV, WebM, MKV, MP4, MOV and 3GP were right and run the commands they did. The engine tells them by FFprobe's format (`MediaInfo::mpeg_clock`), so a renamed file counts too.
+- **Find the keyframe, not a fixed distance back:** FFprobe lists the packets before the trim (`probe::lead`), 10 s back, then four times as far each time. Ten seconds would do for most recordings, and lose the picture of the rest without a word. With none found, or no answer, FFmpeg decodes from the beginning.
+- **The last keyframe but one,** because a picture without whole keyframes (intra refresh) is built up from one to the next. With only one in reach it looks further back.
+- **FFmpeg is told the file's clock** (`-copyts`, `-itsoffset`, `command::seek`) instead of working it out. A plain second `-ss` counts from the first track that is used. Muted or without mixing, a trim could then start late by as much as an unused track began early. `-start_at_zero`, tried first, had the same fault, and libx264's second pass failed with it ("more frames than 1st pass"), since the first leaves out the sound; the review found both. On FFmpeg 6.1.1 (Ubuntu 24.04's) a muted trim came out 1.4 s early besides (0.5 s for `.mpg`), and on every version a trim across a still of over 10 s lost its place.
+- **What that costs:** where the clock jumps inside a trim (two recordings joined end to end), the trim holds what the clock says is in it. 10 s across a jump ahead came out as 5 s; it is said to be short and the original stays. Where the clock starts again instead, a trim up to the end of the first part can carry the second part's sound after it, and nothing is said. Before, both were filled with what came next. A `shortcut:` in `command::seek` says so.
+- **"Sound only" is told the clock too:** it needs no keyframe, but on 6.1.1 such a trim began at the wrong time (a beep due at 0.04 s came at 0.53 s).
+- **A trim from the very beginning** needs no seek and runs the command it did.
+- **Stills and filmstrips** had the same fault and seek the same way. They go by the file's extension, because asking FFprobe what a file is would add 0.11 to 0.15 s to each.
+- **Not done:** The bar can lag on these trims and jump at the end, since FFmpeg counts its progress from its first report under `-copyts`. A whole `.ts` with a still of over 10 s still loses picture (`docs/backlog.md`), and a trim that begins inside a still, of an MP4 too, shows nothing until the next picture; with Replace the original then goes, since only ends are compared (P8-T2).
 
 ### P8-T6: 0.9.8, ready for the owner's tag
 **Depends on:** P8-T5, P5-T1, P5-T2, P4-T8. **Model:** Opus.

@@ -9,12 +9,24 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use crate::command::LOCAL_ONLY;
+use crate::command::{self, Lead, LOCAL_ONLY};
 use crate::error::{Error, IoContext, Result};
 use crate::ffmpeg::{self, Tools};
+use crate::probe;
 
 /// Frames extracted at once. Each is a short-lived FFmpeg process.
 const PARALLEL: usize = 4;
+
+/// `probe::lead` for a picture at `at`: without it an MPEG stream gives the
+/// next keyframe's, or none after the last.
+// shortcut: told by the name, since asking FFprobe adds over 0.1 s to each picture; pass on `MediaInfo::mpeg_clock` if streams under another name turn up.
+async fn lead(tools: &Tools, input: &Path, at: f64) -> Option<Lead> {
+    let extension = input.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    match extension.as_str() {
+        "ts" | "m2ts" | "mts" | "mpg" | "mpeg" | "vob" => probe::lead(tools, input, at).await,
+        _ => None,
+    }
+}
 
 fn cache_key(input: &Path, count: usize, height: u32) -> String {
     let mut hasher = DefaultHasher::new();
@@ -64,13 +76,16 @@ pub async fn filmstrip(
         let (tools, input, path, limit) = (tools.clone(), input.to_path_buf(), path.clone(), limit.clone());
         tasks.spawn(async move {
             let _slot = limit.acquire().await;
+            let [before, after] = command::seek(at, lead(&tools, &input, at).await);
             let mut cmd = tools.ffmpeg();
             // Thumbnails need not be frame-exact: take the keyframe at the
             // seek point instead of decoding forward to the exact time.
-            cmd.args(["-y", "-loglevel", "error", "-noaccurate_seek", "-ss", &format!("{at:.3}")])
+            cmd.args(["-y", "-loglevel", "error", "-noaccurate_seek"])
+                .args(before)
                 .args(LOCAL_ONLY)
                 .arg("-i")
                 .arg(&input)
+                .args(after)
                 .args(["-frames:v", "1", "-an", "-sn", "-dn"])
                 .args(["-vf", &format!("scale=-2:{height}:flags=fast_bilinear")])
                 .args(["-q:v", "6"])
@@ -105,11 +120,15 @@ pub async fn filmstrip(
 /// One JPEG frame at `at` seconds, at most `max_height` pixels tall. Used
 /// when the window cannot play the source format itself.
 pub async fn frame(tools: &Tools, input: &Path, at: f64, max_height: u32) -> Result<Vec<u8>> {
+    let at = at.max(0.0);
+    let [before, after] = command::seek(at, lead(tools, input, at).await);
     let mut cmd = tools.ffmpeg();
-    cmd.args(["-loglevel", "error", "-ss", &format!("{:.3}", at.max(0.0))])
+    cmd.args(["-loglevel", "error"])
+        .args(before)
         .args(LOCAL_ONLY)
         .arg("-i")
         .arg(input)
+        .args(after)
         .args(["-frames:v", "1", "-an", "-sn", "-dn"])
         .args(["-vf", &format!("scale=-2:'min(ih,{max_height})':flags=bilinear")])
         .args(["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]);

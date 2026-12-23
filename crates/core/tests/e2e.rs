@@ -875,6 +875,122 @@ async fn mixed_tracks_keep_their_time() {
     }
 }
 
+/// Sixteen and a half seconds with a white frame and a beep at 6 s and at
+/// 14.5 s. The picture starts at 1.5 s and has a keyframe every three. The
+/// beeps' track starts at 2 s and has a hole; a silent one after it is there
+/// from the beginning.
+async fn make_marked(tools: &Tools, path: &Path, encode: &[&str]) {
+    let mut cmd = tools.ffmpeg();
+    let marks = "drawbox=c=white:t=fill:enable='between(t,4.49,4.51)+between(t,12.99,13.01)'";
+    let beeps = "aevalsrc='0.5*sin(2*PI*880*t)*(between(t,4,4.3)+between(t,12.5,12.8))':s=48000:d=14.5";
+    cmd.args(["-y", "-loglevel", "error"])
+        .args(["-itsoffset", "1.5", "-f", "lavfi", "-i", &format!("testsrc2=s=640x360:r=30:d=15,{marks}")])
+        .args(["-itsoffset", "2", "-f", "lavfi", "-i", beeps])
+        .args(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000:d=16.5"])
+        .args(["-map", "0", "-map", "1", "-map", "2", "-pix_fmt", "yuv420p", "-g", "90", "-sc_threshold", "1000000000"])
+        .args(["-bsf:a:0", "noise=drop='between(pts*tb,9,11)'"])
+        .args(encode)
+        .arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "could not make {}: {}", path.display(), out.stderr);
+}
+
+/// When each frame of a result is shown, in order.
+async fn shown_at(tools: &Tools, path: &Path) -> Vec<f64> {
+    let mut cmd = tools.ffprobe();
+    cmd.args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"]);
+    let listed = ffmpeg::run(cmd.arg(path), Duration::from_secs(30)).await.unwrap().stdout;
+    let mut times: Vec<f64> = listed.lines().filter_map(|l| l.trim_end_matches(',').parse().ok()).collect();
+    times.sort_by(f64::total_cmp);
+    times
+}
+
+/// FFmpeg seeks in an MPEG stream to the time asked for, not to a keyframe
+/// before it, so a trim lost its picture up to the next keyframe, and all of
+/// it after the last one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trimmed_mpeg_stream_has_its_picture_from_the_first_frame() {
+    let Some(b) = bench().await else { return };
+    let h264 = ["-c:v", "libx264", "-preset", "veryfast", "-keyint_min", "90", "-c:a", "aac"];
+    let mpeg2 = ["-c:v", "mpeg2video", "-bf", "2", "-b:v", "4M", "-c:a", "mp2"];
+    for (name, encode) in [("clip.ts", &h264[..]), ("clip.mpg", &mpeg2)] {
+        let input = b.root.join(name);
+        make_marked(&b.tools, &input, encode).await;
+        // The window's stills and strip read it the same way.
+        let still = b.root.join("still.jpg");
+        std::fs::write(&still, thumbs::frame(&b.tools, &input, 14.5, 360).await.unwrap()).unwrap();
+        let shown = quarters(&b.tools, &still).await;
+        assert!(shown.iter().all(|q| *q > 200.0), "{name}: the still at 14.5 s is the white frame: {shown:?}");
+        let mut made = 0;
+        thumbs::filmstrip(&b.tools, &input, 16.5, 5, 64, &b.root.join("cache"), |_, _| made += 1).await.unwrap();
+        assert_eq!(made, 5, "{name}: no hole in the strip after the last keyframe");
+        // Between keyframes, then after the last one. The track that begins first is left out by
+        // the last three, and by the first of two passes, which must see the frames the second does.
+        let twice = EncodeOptions { effort: Effort::Max, ..on_the_cpu() };
+        let first_only = EncodeOptions { mix_audio: false, ..on_the_cpu() };
+        let muted = EncodeOptions { audio: AudioChoice::None, ..on_the_cpu() };
+        let sound_only = EncodeOptions { audio_only: true, audio: AudioChoice::Aac, ..first_only.clone() };
+        for (what, start, end, options) in [
+            ("between keyframes", 5.5, 11.5, on_the_cpu()),
+            ("after the last", 14.0, 16.0, on_the_cpu()),
+            ("in two passes, to the end", 14.0, 16.5, twice),
+            ("without mixing", 14.0, 16.0, first_only),
+            ("muted", 14.0, 16.0, muted),
+            ("sound only", 14.0, 16.0, sound_only),
+        ] {
+            let what = format!("{name}, {what}");
+            // An .mpg lists its tracks as they begin, so there the first alone is the silent one.
+            let heard = options.audio != AudioChoice::None && (options.mix_audio || name == "clip.ts");
+            let pictured = !options.audio_only;
+            let trim = Some(Trim { start, end });
+            let copy = std::fs::read(&input).unwrap();
+            let (_, done) = b.engine.submit_and_wait(JobSpec { trim, replace_original: true, ..spec(&input, options) });
+            let result = done.await.unwrap().unwrap_or_else(|e| panic!("{what}: {e}"));
+            if pictured {
+                let times = shown_at(&b.tools, &result.output).await;
+                assert!(times[0] < 0.05, "{what}: the picture starts at {} s", times[0]);
+                let wanted = (end - start) * 30.0;
+                assert!((times.len() as f64 - wanted).abs() <= 2.0, "{what}: {} frames of {wanted}", times.len());
+                let white = brightest_at(&b.tools, &result.output).await;
+                assert!((white - 0.5).abs() < 0.05, "{what}: the white frame belongs at 0.5 s, it is at {white}");
+            }
+            if heard {
+                let beep = heard_at(&b.tools, &result.output, 0).await;
+                assert!((beep.0 - 0.5).abs() < 0.05, "{what}: the beep belongs at 0.5 s: {beep:?}");
+            }
+            assert!(result.short_of.is_none() && result.replaced_original, "{what}: nothing is missing");
+            std::fs::write(&input, copy).unwrap();
+        }
+    }
+
+    // One without whole keyframes: a refresh begins every 8.3 s and takes 4 to cross a wide picture.
+    let refresh = b.root.join("refresh.ts");
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x176:r=30:d=25", "-pix_fmt", "yuv420p"])
+        .args(["-c:v", "libx264", "-preset", "veryfast", "-x264-params", "intra-refresh=1:keyint=250"]);
+    assert!(ffmpeg::run(cmd.arg(&refresh), Duration::from_secs(60)).await.unwrap().ok);
+    let job = JobSpec { trim: Some(Trim { start: 19.2, end: 23.2 }), ..spec(&refresh, on_the_cpu()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let times = shown_at(&b.tools, &done.await.unwrap().unwrap().output).await;
+    assert!(times.len() >= 118 && times[0] < 0.05, "refreshed: {} frames from {:?} s", times.len(), times.first());
+
+    // One whose picture dies a second into the trim: its frames keep only their length and
+    // kind, so the copy still lists them.
+    let dead = b.root.join("dead.mp4");
+    make_marked(&b.tools, &dead, &h264).await;
+    kill_track(&b.tools, &dead, "v", 15.0, 5).await;
+    let input = b.root.join("dead.ts");
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&dead).args(["-map", "0", "-c", "copy"]).arg(&input);
+    assert!(ffmpeg::run(&mut cmd, Duration::from_secs(30)).await.unwrap().ok);
+    let trim = Some(Trim { start: 14.0, end: 16.5 });
+    let (_, done) = b.engine.submit_and_wait(JobSpec { trim, replace_original: true, ..spec(&input, on_the_cpu()) });
+    let result = done.await.unwrap().expect("what can be read is saved");
+    assert!(input.exists() && !result.replaced_original, "the original stays");
+    let stopped = result.stopped.expect("the picture stops");
+    assert!(stopped.track == Track::Picture && (stopped.at - 1.0).abs() < 0.1, "{stopped:?}");
+}
+
 /// A MOV with two tones on two tracks, of which FFmpeg has no decoder for
 /// those in `unreadable`: made as AAC, then renamed to `apac`, a spatial
 /// format of Apple's.
@@ -1082,7 +1198,7 @@ async fn the_watch_keeps_an_original_that_gave_out() {
     std::fs::create_dir_all(&inbox).unwrap();
     make_truncated(&b.tools, &inbox.join("cut.mp4"), 10, 0.5).await;
     make_uneven(&b.tools, &inbox.join("dead.mp4"), 10, 10).await;
-    kill_track(&b.tools, &inbox.join("dead.mp4"), "v", 5.0).await;
+    kill_track(&b.tools, &inbox.join("dead.mp4"), "v", 5.0, 0).await;
     make_uneven(&b.tools, &inbox.join("healthy.mp4"), 6, 9).await;
     b.engine
         .settings()
@@ -1590,8 +1706,9 @@ async fn make_uneven(tools: &Tools, path: &Path, picture: u32, sound: u32) {
     assert!(out.ok, "{}", out.stderr);
 }
 
-/// Zeroes one track's data from `from` seconds on. The index still lists it.
-async fn kill_track(tools: &Tools, path: &Path, track: &str, from: f64) {
+/// Zeroes one track's data from `from` seconds on, but for the first `keep`
+/// bytes of each packet. The index still lists it.
+async fn kill_track(tools: &Tools, path: &Path, track: &str, from: f64, keep: usize) {
     let mut cmd = tools.ffprobe();
     cmd.args(["-v", "error", "-select_streams", track, "-show_entries", "packet=pts_time,size,pos", "-of", "csv=p=0"]);
     let out = ffmpeg::run(cmd.arg(path), Duration::from_secs(30)).await.unwrap();
@@ -1601,7 +1718,7 @@ async fn kill_track(tools: &Tools, path: &Path, track: &str, from: f64) {
         let (at, size, pos) = (fields.next().unwrap(), fields.next().unwrap(), fields.next().unwrap());
         if at.parse::<f64>().unwrap() >= from {
             let (pos, size): (usize, usize) = (pos.parse().unwrap(), size.parse().unwrap());
-            bytes[pos..pos + size].fill(0);
+            bytes[pos + keep..pos + size].fill(0);
         }
     }
     std::fs::write(path, bytes).unwrap();
@@ -1639,7 +1756,7 @@ async fn a_track_that_dies_under_the_other_never_costs_the_original() {
     for (name, killed, track) in [("picture", "v", Track::Picture), ("sound", "a", Track::Sound)] {
         let input = b.root.join(format!("{name}.mp4"));
         make_uneven(&b.tools, &input, 12, 12).await;
-        kill_track(&b.tools, &input, killed, 5.0).await;
+        kill_track(&b.tools, &input, killed, 5.0, 0).await;
         let before = std::fs::read(&input).unwrap();
 
         let job = JobSpec { replace_original: true, ..spec(&input, on_the_cpu()) };
@@ -1670,7 +1787,7 @@ async fn a_result_without_its_picture_never_costs_the_original() {
     let one_keyframe = b.root.join("one-keyframe.mp4");
     let out = ffmpeg::run(cmd.arg(&one_keyframe), Duration::from_secs(60)).await.unwrap();
     assert!(out.ok, "{}", out.stderr);
-    kill_track(&b.tools, &one_keyframe, "v", 5.0).await;
+    kill_track(&b.tools, &one_keyframe, "v", 5.0, 0).await;
     let held = b.root.join("held.mp4");
     make_held(&b.tools, &dead, &held).await;
     // FLV can't say that a frame is held: its next one is only at 11.9 s.
