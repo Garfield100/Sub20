@@ -173,6 +173,22 @@ pub struct JobSpec {
     pub origin: Origin,
 }
 
+/// One of the two kinds of track a result has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Track {
+    Picture,
+    Sound,
+}
+
+/// A track that ends before the rest of the result does.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stopped {
+    pub track: Track,
+    /// Seconds into the result.
+    pub at: f64,
+}
+
 /// What a finished job produced.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,6 +202,10 @@ pub struct JobResult {
     /// the result is saved, and the original kept whatever the settings say.
     #[serde(default)]
     pub short_of: Option<f64>,
+    /// Set with `short_of` when the result is as long as planned and only one
+    /// of its tracks gave out: the picture under its sound, or the sound.
+    #[serde(default)]
+    pub stopped: Option<Stopped>,
     pub width: u32,
     pub height: u32,
     pub video_kbps: u32,
@@ -341,7 +361,8 @@ mod tests {
                 elapsed_seconds: 8.0,
                 target_mb: Some(20.0),
                 replaced_original: false,
-                short_of: None,
+                short_of: Some(9.0),
+                stopped: Some(Stopped { track: Track::Picture, at: 1.5 }),
             },
         };
         assert_eq!(
@@ -350,7 +371,7 @@ mod tests {
                 "output": "/v/clip-20mb.mp4", "sizeBytes": 1, "originalBytes": 2, "duration": 3.0, "width": 4, "height": 5,
                 "videoKbps": 6, "audioKbps": 7, "encoder": "libx264", "hardware": false, "fellBackFrom": "h264_nvenc",
                 "attempts": 2, "elapsedSeconds": 8.0, "targetMb": 20.0, "replacedOriginal": false,
-                "shortOf": null,
+                "shortOf": 9.0, "stopped": { "track": "picture", "at": 1.5 },
             } })
         );
     }

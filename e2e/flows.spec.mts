@@ -164,6 +164,22 @@ describe("a clip from bench to Discord", () => {
     await page.close();
   });
 
+  test("a result whose picture stops under its sound says that, not that it ends early", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&short=picture");
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    const said = page.locator(".status").getByText(/The picture stops 43\.\d s before the end\. The video may be damaged\. The original is kept\./);
+    await said.waitFor({ timeout: 40_000 });
+    await shot(page, "picture-stops");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("dialog").getByText(/, picture stops early$/).first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("slider", { name: /start/i }).first().press("PageUp");
+    await page.getByRole("button", { name: "Cut", exact: true }).click();
+    await said.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("a result cut short by its source says so until it is cut", { timeout: 60_000 }, async () => {
     const { page, errors } = await open("?clips&short");
     await page.getByRole("button", { name: /^Compress/ }).click();

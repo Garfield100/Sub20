@@ -638,6 +638,23 @@ from 0.5 s missing, or 1% of a longer clip, 5 s at most
 measure: on a clip of 1 frame a second it ended at 17 s (`h264_nvenc`) and
 18 s (libx264) of 20 s written in full.
 
+**Reading a result's packets every time** (P8-T2, 22 December 2026, FFprobe
+9.0.2): about 0.09 s on a small file, 0.31 to 0.39 s on 450 MB. Its stated
+lengths are no use for this: an empty picture track in an MKV or fragmented
+MP4 is given the file's length, and a libx264 MP4 whose picture ends at 11.9 s
+stated 5.03 s (two last frames after a still).
+
+**A source's stated lengths don't settle it alone.** A healthy clip whose
+last frame is held for 7 s states 11.97 s of picture; libx264 and SVT-AV1
+gave 5.0 s, NVENC 11.97 s. FLV states no track's length. So the source's
+packets are listed around that point too (`engine::gave_out`). A script of
+the rule was right on 105 of 105 made cases, healthy, dead and cut off, in MP4,
+fragmented MP4, MOV, MKV, WebM, FLV, AVI, TS, WMV and MPEG; the e2e tests hold
+the main ones. FFmpeg's "partial file" warning can't stand in for it: it was
+missing for 10 of 12 cut-off 30 Mbps clips. FFprobe's `-read_intervals` needs
+an end: with none it listed nothing in 24 of 255 reads, with exit code 0; with
+one, in 0 of 765.
+
 ## Sub20 Lite
 
 Built in November 2026: the shared planner as WebAssembly (about 170 kB),

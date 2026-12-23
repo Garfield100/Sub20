@@ -95,6 +95,7 @@ impl History {
             entry.result.size_bytes = cut.size_bytes;
             entry.result.duration = cut.duration;
             entry.result.short_of = None;
+            entry.result.stopped = None;
             entry.trimmed = true;
             changed = true;
         }
@@ -162,6 +163,7 @@ mod tests {
                 target_mb: Some(10.0),
                 replaced_original: false,
                 short_of: None,
+                stopped: None,
             },
         }
     }

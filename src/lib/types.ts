@@ -86,6 +86,8 @@ export interface JobResult {
   duration: number;
   /** The length it was to have, when the source gave out clearly before it. The original is kept then. */
   shortOf: number | null;
+  /** Set with `shortOf` when the result is as long as planned and only one of its tracks gave out, `at` seconds in. */
+  stopped: { track: "picture" | "sound"; at: number } | null;
   width: number;
   height: number;
   videoKbps: number;

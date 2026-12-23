@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app, backend } from "../app.svelte";
   import { baseName, megabytes, when, plural, CODEC_LABEL, engineOf } from "../format";
-  import type { HistoryEntry } from "../types";
+  import type { HistoryEntry, JobResult } from "../types";
   import Icon from "./Icon.svelte";
   import Sheet from "./Sheet.svelte";
 
@@ -43,13 +43,17 @@
   const codecOf = (encoder: string) =>
     encoder.includes("265") || encoder.includes("hevc") ? "hevc" : encoder.includes("av1") ? "av1" : encoder.includes("264") ? "h264" : null;
 
+  /** What a result lacks when its source gave out. */
+  const gaveOut = (r: JobResult) => (r.shortOf ? (r.stopped ? `${r.stopped.track} stops early` : "ends early") : null);
+
   function detail(entry: HistoryEntry): string {
     const r = entry.result;
     const codec = codecOf(r.encoder);
     const parts = [when(entry.finishedAt)];
     parts.push(codec ? `${CODEC_LABEL[codec]} on the ${engineOf(r.encoder)}` : "sound only");
     if (entry.trimmed) parts.push("trimmed");
-    if (r.shortOf) parts.push("ends early");
+    const lacks = gaveOut(r);
+    if (lacks) parts.push(lacks);
     if (entry.origin === "watch") parts.push("from the watched folder");
     return parts.join(", ");
   }
@@ -82,7 +86,7 @@
                   {:else if job.status === "running"}
                     Compressing, {Math.floor(job.percent)}%
                   {:else if job.status === "done" && job.result}
-                    {megabytes(job.result.originalBytes)} to <strong>{megabytes(job.result.sizeBytes)}</strong>{#if job.result.shortOf}, ends early{/if}
+                    {megabytes(job.result.originalBytes)} to <strong>{megabytes(job.result.sizeBytes)}</strong>{#if job.result.shortOf}, {gaveOut(job.result)}{/if}
                   {:else if job.status === "failed"}
                     {job.error ?? "Couldn't be compressed."}
                   {:else}

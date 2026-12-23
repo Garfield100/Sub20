@@ -44,7 +44,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - **Not fixed: one track alone with a hole, in Lite.** The app is right there; Lite plays what follows 3 s early, for the same decoder reason, through Mediabunny's own path. It was so before, and the critique's "one track alone keeps its time" holds for the app only.
 - **Tests:** `mixed_tracks_keep_their_time` (e2e) fails without the filter. `mix.test.ts` decodes its made-up tracks the way Chromium does, holes hidden.
 
-### P8-T2: A picture that stops under its sound counts as short
+### P8-T2: A picture that stops under its sound counts as short [done 2026-12-22]
 **Depends on:** none. **Model:** Opus.
 
 **Reproduced** (2026-12-22): a 12 s MP4 whose video data is zeroed from 5 s on gives 5 s of picture under 12 s of sound, reported as done. Read in `engine.rs`: with Replace, or the watch's "Delete them", the original then goes to the bin. From the backlog (P6-T5's `shortcut:` comment in `Engine::run`).
@@ -57,6 +57,17 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - The words may need a second form: the result doesn't end early, its picture stops.
 
 **Acceptance.** Automated: e2e encodes of the zeroed clip (Replace through the fake bin: the original stays), of a healthy clip whose picture is shorter than its sound (no warning, and Replace works), and of a muted clip whose sound ran on (no warning). Manual: none.
+
+**Built:** 2026-12-22. Made to fail first, with a fake bin: Replace and the watch's "Delete them" both binned the original of a clip whose picture died at 5 s of 12.
+- **A result is measured by its packets, track by track,** every time. What it states isn't enough: FFprobe says an empty picture track in an MKV or fragmented MP4 is as long as the file, and an MP4 with B-frames can state its picture 7 s short. It costs about 0.1 s, 0.4 s at 450 MB (`record.md`, "Stated lengths"), and a doubt can't come from `out_time`, which follows the longest track.
+- **The source settles a doubt.** A kept track that ends clearly before the plan sends FFprobe to the source around that point (`engine::gave_out`). The track is lost if the source goes on with it, or if the source stops there too without having stated so. It simply ends there if it runs as far as the source states, or if something else in the source starts near the end of the part kept. One long packet from before (a timecode, a subtitle) isn't enough: a recording that was cut off has those too.
+- **No answer keeps the original,** from the source or from the result.
+- **Sound that dies under its picture** was binned the same way, and the same check covers it.
+- **What P6-T5 called short and wasn't** is settled too: muted sound that ran on, subtitles, "sound only" of a longer picture, a still picture that is held. The finished clip then shows its real length. Three rare ones are still called short, which only keeps the original: a muted `.ts` whose sound starts well before its picture, a silent MKV trimmed inside a hold that lasts over 10 s past the trim, and a `.wmv` or `.flv` trimmed after one of its tracks is over (WMV states the file's length for every track, FLV none).
+- **The words:** `short_of` stays the one thing Replace, the watch and the notice ask. `JobResult::stopped` adds which track and where, for "The picture stops 7 s before the end" on the stage, "picture stops early" in History, and the notice. `?short=picture` and `?short=sound` show it on the mock.
+- **The engine is given its bin** (`Engine::with_bin`), so no e2e test can reach the real one. `the_watch_keeps_an_original_that_gave_out` covers "Delete them".
+- **A trim inside a held frame** comes out with no picture, so it is said and the original stays, half a second's trim included. A track that begins after the trim isn't missed.
+- **Not done:** only ends are compared. A gap at the start or in the middle isn't noticed, nor a picture that decodes to garbage, nor one of several mixed sound tracks that dies under the others, nor up to a second of one track in a file cut off within its last second (nothing readable is lost; it only isn't said). **Found, not fixed:** trimming a `.ts` file loses the picture up to its next keyframe (the first 2 s of a trim from 4 s, keyframes every 3 s), and all of it if none follows; only the second is said. A `.ts` with a still of over half a minute, trimmed inside it, showed 4 s of the picture from after it (seen in the review).
 
 ### P8-T3: "Smallest (AV1)" saves a file Discord plays
 **Depends on:** none. **Model:** Opus. **Waits for** `docs/manual-tests/P8-T3.md`, one paste into Discord.

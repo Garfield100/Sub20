@@ -17,10 +17,10 @@ use crate::error::{Error, IoContext, Result};
 use crate::ffmpeg::Tools;
 use crate::hardware::{self, Report};
 use crate::history::{self, Entry, History};
-use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase, Trim};
+use crate::job::{EncodeOptions, JobEvent, JobId, JobResult, JobSpec, Origin, Phase, Stopped, Track, Trim};
 use crate::output;
 use crate::plan::{self, lower_bitrate, Plan, SIZE_RETRIES};
-use crate::probe::{self, MediaInfo};
+use crate::probe::{self, Held, MediaInfo};
 use crate::progress::{Eta, Reader};
 use crate::settings::SettingsStore;
 
@@ -117,6 +117,9 @@ async fn canceled(cancel: &mut watch::Receiver<bool>) {
     }
 }
 
+/// Moves a file to the system's bin. The one way an original ever goes.
+type Bin = Box<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
+
 type Waiter = oneshot::Sender<std::result::Result<JobResult, String>>;
 
 struct Inner {
@@ -130,6 +133,7 @@ struct Inner {
     /// Queued and running jobs: who asked for each, and how to stop it.
     jobs: Mutex<HashMap<JobId, (Origin, watch::Sender<bool>)>>,
     gate: Gate,
+    bin: Bin,
 }
 
 /// The engine. Cheap to clone; all clones share one queue.
@@ -143,6 +147,19 @@ impl Engine {
     /// * `work_dir` is scratch space for two-pass statistics.
     /// * `bundled` lists folders that may hold an FFmpeg shipped with the app.
     pub fn new(data_dir: &Path, work_dir: &Path, bundled: Vec<PathBuf>, sink: Arc<dyn EventSink>) -> Engine {
+        let bin = |file: &Path| trash::delete(file).map_err(std::io::Error::other);
+        Engine::with_bin(data_dir, work_dir, bundled, sink, Box::new(bin))
+    }
+
+    /// [`Engine::new`] with the bin given, so tests can use a fake one.
+    #[doc(hidden)]
+    pub fn with_bin(
+        data_dir: &Path,
+        work_dir: &Path,
+        bundled: Vec<PathBuf>,
+        sink: Arc<dyn EventSink>,
+        bin: Bin,
+    ) -> Engine {
         let settings = Arc::new(SettingsStore::open(data_dir.join("settings.json")));
         let history = Arc::new(History::open(data_dir.join("history.json")));
         let _ = history.prune(settings.get().history_keep_days);
@@ -157,8 +174,13 @@ impl Engine {
                 report: tokio::sync::Mutex::new(None),
                 jobs: Mutex::new(HashMap::new()),
                 gate: Gate { state: Mutex::new(GateState::default()), changed: Notify::new() },
+                bin,
             }),
         }
+    }
+
+    pub(crate) fn to_bin(&self, file: &Path) -> std::io::Result<()> {
+        (self.inner.bin)(file)
     }
 
     pub fn settings(&self) -> &Arc<SettingsStore> {
@@ -193,7 +215,7 @@ impl Engine {
     /// result's name and the uncut file goes to the bin; if the bin refuses,
     /// both stay. The history entry follows the cut.
     pub async fn cut_result(&self, path: &Path, start: f64, end: f64) -> Result<Cut> {
-        self.cut_result_with(path, start, end, |file| trash::delete(file).map_err(std::io::Error::other)).await
+        self.cut_result_with(path, start, end, |file| self.to_bin(file)).await
     }
 
     /// [`Engine::cut_result`] with the bin given, so tests can use a fake one.
@@ -679,25 +701,22 @@ impl Engine {
         };
 
         // FFmpeg reports success on a source that gives out early (a copy or a download that
-        // stopped). Its count of the time written runs a few frames behind, seconds on a slow
-        // clip, and can end at zero on one of a few frames, so the file itself settles a doubt.
-        // shortcut: the longest track counts, so a picture that stops under sound that goes on isn't noticed, and a healthy source whose stated length is that of a track left out (muted sound, subtitles) counts as short; compare track by track if either turns up.
-        let mut reached = reached;
-        if reached <= 0.0 || clearly_short(reached, plan.duration) {
-            reached = probe::probe(&tools, &partial).await.map_or(reached, |made| made.duration);
-        }
+        // stopped, a picture that dies under its sound).
+        let Measured { reached, lost, stopped } = tokio::select! {
+            measured = measure(&tools, &input, &partial, &info, &plan, &spec.options, reached) => measured,
+            _ = canceled(&mut cancel) => return Err(Error::Canceled),
+        };
         if reached <= 0.0 {
             return Err(Error::Unreadable(input, "nothing in the part to compress could be read".into()));
         }
-        let short_of = clearly_short(reached, plan.duration).then_some(plan.duration);
+        let short_of = lost.then_some(plan.duration);
         if short_of.is_some() {
-            self.log(
-                id,
-                format!(
-                    "The result ends early: it has {reached:.1} s of {:.1} s. The original is kept.",
-                    plan.duration
-                ),
-            );
+            let what = match stopped {
+                Some(Stopped { track: Track::Picture, at }) => format!("The picture stops early: it has {at:.1} s"),
+                Some(Stopped { track: Track::Sound, at }) => format!("The sound stops early: it has {at:.1} s"),
+                None => format!("The result ends early: it has {reached:.1} s"),
+            };
+            self.log(id, format!("{what} of {:.1} s. The original is kept.", plan.duration));
         }
         let replace = spec.replace_original && short_of.is_none();
 
@@ -715,9 +734,7 @@ impl Engine {
         let final_stem =
             spec.output_name.as_deref().and_then(|typed| output::clean_name(typed, extension)).unwrap_or(default_stem);
         let original = replace.then_some(input.as_path());
-        let placed = output::place(&partial, &out_dir, &final_stem, extension, original, |file| {
-            trash::delete(file).map_err(std::io::Error::other)
-        })?;
+        let placed = output::place(&partial, &out_dir, &final_stem, extension, original, |file| self.to_bin(file))?;
         if let Some(note) = &placed.note {
             self.log(id, note.clone());
         }
@@ -727,8 +744,9 @@ impl Engine {
             output,
             size_bytes: size,
             original_bytes: info.size_bytes,
-            duration: if short_of.is_some() { reached } else { plan.duration },
+            duration: if clearly_short(reached, plan.duration) { reached } else { plan.duration },
             short_of,
+            stopped,
             width: plan.width,
             height: plan.height,
             video_kbps,
@@ -950,6 +968,90 @@ fn clearly_short(seconds: f64, planned: f64) -> bool {
     planned - seconds > (planned * 0.01).clamp(0.5, 5.0)
 }
 
+/// What a finished file holds of what was planned.
+struct Measured {
+    /// Seconds in the longest track.
+    reached: f64,
+    /// The source gave out under a track, so the result lacks something.
+    lost: bool,
+    /// The track that stops, when the result as a whole doesn't end early.
+    stopped: Option<Stopped>,
+}
+
+/// Compares where each kept track of the finished file ends with the plan, and
+/// asks the source about one that ends clearly before it. The file is asked
+/// every time (under 0.1 s at 20 MB): FFmpeg's own count, `out_time`, is the
+/// longest track's, runs seconds behind on a slow clip, and can end at zero on
+/// one of a few frames. It stands in for the length if the file can't be
+/// asked; nothing is then known to have been kept.
+async fn measure(
+    tools: &Tools,
+    input: &Path,
+    made: &Path,
+    info: &MediaInfo,
+    plan: &Plan,
+    options: &EncodeOptions,
+    out_time: f64,
+) -> Measured {
+    let ends = probe::ends(tools, made).await;
+    let reached = ends.as_ref().map_or(out_time, |ends| ends.picture.max(ends.sound));
+    let ends = ends.unwrap_or_default();
+    let mut lost = Vec::new();
+    if !options.audio_only {
+        lost.push((Track::Picture, ends.picture));
+    }
+    if plan.audio.is_some() {
+        lost.push((Track::Sound, ends.sound));
+    }
+    // The shortest trim is within the allowance, so a track with nothing in it counts by itself.
+    let ends_before = |end: f64, length: f64| end <= 0.0 || clearly_short(end, length);
+    lost.retain(|(_, end)| ends_before(*end, plan.duration));
+    if let Some(first) = lost.iter().map(|(_, end)| *end).reduce(f64::min) {
+        let mut sound = info.sound_tracks();
+        if !options.mix_audio {
+            sound.truncate(1);
+        }
+        // From a second before, since FLV can't seek past its last frame, to ten after the
+        // part kept, in case a track's packets lie behind the others'. No answer counts as lost.
+        let (from, until) = (first - 1.0, plan.duration + 10.0);
+        let source = probe::held(tools, input, &sound, plan.start, from, until).await.unwrap_or_default();
+        lost.retain(|(track, end)| gave_out(&source, plan.duration, *track, *end));
+    }
+    // With the track that ends the result whole, it doesn't end early: the other stops.
+    let stopped = lost
+        .first()
+        .filter(|_| lost.iter().all(|(_, end)| ends_before(*end, reached)))
+        .map(|&(track, at)| Stopped { track, at });
+    Measured { reached, lost: !lost.is_empty(), stopped }
+}
+
+/// Whether the source gave out where a track of the result ends, `end` seconds
+/// in. It did if it goes on with that track in the part kept. It didn't if the
+/// track runs to the end the source states for it, or if the source plainly
+/// goes on without it. A long packet from before (a held frame, a subtitle, a
+/// timecode) is no proof of that: a file that was cut off has those too.
+// shortcut: only ends are compared, so a gap at the start or in the middle isn't noticed, nor a picture that is decoded as garbage, nor one of several mixed sound tracks that dies under the others; compare what was decoded with what was listed if one turns up.
+// shortcut: a file cut off within its last second can miss that much of one track unsaid, since FFmpeg reads the other up to a second ahead; trust the length an MP4 states if one turns up.
+fn gave_out(source: &Held, planned: f64, track: Track, end: f64) -> bool {
+    let stated = match track {
+        Track::Picture => source.picture,
+        Track::Sound => source.sound,
+    };
+    let own = || source.packets.iter().filter(|p| p.track == Some(track));
+    let goes_on = if end > 0.0 {
+        own().any(|p| p.start < planned && clearly_short(end, p.start))
+    } else {
+        // Nothing of it was kept, though it had begun and isn't known to be over: a frame held
+        // over the whole part counts, of which FLV and TS may list only the next, or not even
+        // that. 0.1 s is for rounding.
+        (stated.start.is_some_and(|start| start < planned) || own().any(|p| p.start < planned))
+            && (stated.end.unwrap_or(f64::INFINITY) > 0.1 || own().any(|p| p.end > 0.1))
+    };
+    let as_stated = stated.end.is_some_and(|stated| own().any(|p| !clearly_short(p.end, stated.min(planned))));
+    let without_it = source.packets.iter().any(|p| !clearly_short(p.start, planned));
+    goes_on || !(as_stated || without_it)
+}
+
 /// An encode that came out over the size limit.
 struct Attempt {
     hardware: bool,
@@ -1040,6 +1142,7 @@ pub fn looks_generated(stem: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::probe::{Packet, Stated};
 
     #[test]
     fn generated_names() {
@@ -1070,6 +1173,47 @@ mod tests {
         assert!(clearly_short(3540.0, 3600.0));
         assert!(clearly_short(0.0, 0.8));
         assert!(!clearly_short(21.0, 20.0), "longer is not short");
+    }
+
+    #[test]
+    fn a_track_is_lost_only_when_the_source_says_so() {
+        // Twelve seconds are kept, and the result's picture ends at five.
+        let packet = |track, start: f64, end: f64| Packet { track, stream: 0, start, end };
+        let run =
+            |track, until: u32| (0..until * 4).map(move |n| packet(track, f64::from(n) / 4.0, f64::from(n + 1) / 4.0));
+        let (picture, sound) = (Some(Track::Picture), Some(Track::Sound));
+        let source = |start, end, packets| Held { picture: Stated { start, end }, packets, ..Held::default() };
+        let lost = |end, packets: Vec<Packet>| gave_out(&source(None, end, packets), 12.0, Track::Picture, 5.0);
+
+        assert!(lost(Some(12.0), run(picture, 12).chain(run(sound, 12)).collect()), "the picture goes on there");
+        assert!(!lost(Some(5.0), run(picture, 5).chain(run(sound, 12)).collect()), "it ends there, the sound goes on");
+        assert!(!lost(None, run(picture, 5).chain(run(sound, 12)).collect()), "nor need its length be stated");
+        assert!(!lost(Some(5.0), run(picture, 5).collect()), "all it states is there");
+        assert!(lost(Some(12.0), run(picture, 5).chain(run(sound, 5)).collect()), "the file ends there");
+        assert!(lost(None, run(picture, 5).chain(run(sound, 5)).collect()), "and says nothing of it");
+        assert!(lost(None, Vec::new()), "the source gave no answer");
+        // A timecode or a subtitle that spans the clip is listed before a cut-off file gives out.
+        let spanning = packet(None, 0.0, 12.0);
+        assert!(lost(Some(12.0), run(picture, 5).chain([spanning]).collect()));
+        let held = packet(picture, 5.0, 12.0);
+        assert!(!lost(Some(12.0), run(picture, 5).chain([held]).collect()), "its last frame is held");
+        // What the trim leaves out isn't missed, but shows that the source goes on.
+        assert!(!lost(Some(20.0), run(picture, 5).chain([packet(picture, 14.0, 15.0)]).collect()));
+
+        // None of the picture was kept.
+        let none = |end, packets: Vec<Packet>| gave_out(&source(None, end, packets), 12.0, Track::Picture, 0.0);
+        assert!(none(None, run(sound, 12).chain([packet(picture, -3.0, 12.0)]).collect()), "one frame spans the part");
+        let before = packet(picture, -1.0, -0.9);
+        assert!(none(Some(12.0), run(sound, 12).chain([before]).collect()), "it states some");
+        assert!(none(None, run(sound, 12).chain([before, packet(picture, 13.0, 13.1)]).collect()), "a frame is held");
+        assert!(none(None, run(sound, 12).chain([before]).collect()), "or is, for all the source says");
+        assert!(!none(Some(20.0), run(sound, 12).chain([packet(picture, 14.0, 15.0)]).collect()), "it begins later");
+        let next = run(sound, 12).chain([packet(picture, 13.0, 13.1)]).collect();
+        assert!(gave_out(&source(Some(-6.0), None, next), 12.0, Track::Picture, 0.0), "only the next frame is listed");
+        assert!(
+            !none(Some(-1.0), run(sound, 12).chain([packet(picture, -2.0, -1.0)]).collect()),
+            "it was over by then"
+        );
     }
 
     #[test]
