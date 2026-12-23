@@ -360,7 +360,7 @@ export interface Capabilities {
   download: boolean;
   /** Hand a result to another app (phones), through the system's share sheet. */
   share: boolean;
-  /** Keep history between sessions. */
+  /** Keep a history of what was compressed, and show it. */
   history: boolean;
   /** Cut a finished result shorter without compressing it again. */
   cut: boolean;

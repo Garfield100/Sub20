@@ -17,7 +17,7 @@ VP9 and cutting a result in Lite (backlog) unless the critique picked them. Poin
 
 **Order:** T1, then T2 (both may touch `src/lib/web/`). T2 after P8-T1, whose sound fix it tests. The rest is written when the gate's testers and clips are in reach. **Check budget:** none for T1 and T2.
 
-### P5-T1: Lite's known faults
+### P5-T1: Lite's known faults [done 2026-12-23]
 **Depends on:** none. **Model:** Opus.
 
 Lite is one click from the site's hero. Three faults from the backlog, each small:
@@ -26,6 +26,13 @@ Lite is one click from the site's hero. Three faults from the backlog, each smal
 - **History shows,** though `can.history` is false: nothing in the window reads the flag (`TitleBar.svelte`, and the `h` key if it opens it).
 
 **Acceptance.** Automated: a unit test for the loaded settings (repeats, an old list, an edited one), and a `?lite` window spec that History isn't offered. Manual: none.
+
+**Built:** 2026-12-23.
+- **Lite's settings are a file of their own** (`web/settings.ts`), which `node --test` can run: `settingsFrom` drops a repeated size, puts the list in order and moves an old default on.
+- **The same sizes as the desktop:** 20, 50 and 100 MB and 1 GB, read from `DISCORD_TIERS`, so the picker names every one. 10 MB was the free limit before August 2026. 1 GB works in Lite: a 49 MB clip of 20 s came out at 228 MB in 4 s, written to disk, and at 500 MB, which Lite offered before, it did the same. That it grew at all is the backlog's "Lite still grows a clip that already fits".
+- **Both lists Lite has started with move on** (10, 20, 50, 500 and 10, 20, 50, 100). Someone who edits their list into one of these gets the current one back at the next visit, as on the desktop (a `shortcut:` comment says so).
+- **`can.history` hides the button.** Only the title bar needed it: `h` moves the playhead, and the other ways into History belong to the folder watch. Lite's own history list went with it, since nothing could show it.
+- **Tests:** `settings.test.ts`, and two `?lite` window specs: no History, and Settings drawn from a list with a size kept twice, which fails without the fix.
 
 ### P5-T2: Lite's encode path under test
 **Depends on:** P5-T1, P8-T1. **Model:** Opus.

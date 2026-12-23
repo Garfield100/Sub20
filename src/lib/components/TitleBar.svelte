@@ -50,7 +50,9 @@
   {/if}
 
   <div class="tools">
-    <button type="button" onclick={() => (app.sheet = "history")} aria-label="History" title="History"><Icon name="history" /></button>
+    {#if backend.can.history}
+      <button type="button" onclick={() => (app.sheet = "history")} aria-label="History" title="History"><Icon name="history" /></button>
+    {/if}
     <button type="button" onclick={() => (app.sheet = "settings")} aria-label="Settings" title="Settings"><Icon name="gear" /></button>
   </div>
 
