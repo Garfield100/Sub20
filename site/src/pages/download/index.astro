@@ -1,6 +1,8 @@
 ---
 import Doc from "../../layouts/Doc.astro";
 import DownloadMark from "../../components/DownloadMark.astro";
+import GetSub20 from "../../components/GetSub20.astro";
+import SmartScreenNote from "../../components/SmartScreenNote.astro";
 import { u, GITHUB, RELEASES } from "../../lib/site";
 import { latestRelease, ROWS, cell, sums, kindInText } from "../../lib/release";
 
@@ -16,6 +18,11 @@ const release = await latestRelease();
     ? `Version ${release.version}, free, for Windows and Linux. Pick your system, then one of the two downloads.`
     : "Free, for Windows and Linux. Pick your system, then one of the two downloads."}
 >
+  {/* The visitor's own file, so the usual download is one click from the top; everything else is in the table. */}
+  <GetSub20 class="btn btn--primary" jump="#downloads" />
+  <SmartScreenNote link={false} />
+  <p class="if-lite">The desktop app doesn't run on this device. <a href={u("app/")}>Sub20 Lite</a>, the same window in your browser, does.</p>
+
   <h2 id="downloads">Two downloads per system</h2>
   <p><b>Sub20</b> comes with FFmpeg, the free tool that does the compressing. Most people want this one.</p>
   <p><b>Sub20 without FFmpeg</b> is the same app as a much smaller download, for people who already have FFmpeg installed. If your computer has none, its first screen offers to fetch it once, the same FFmpeg the other download carries.</p>

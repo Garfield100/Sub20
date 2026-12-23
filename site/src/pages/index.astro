@@ -151,7 +151,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
               tell) under the line above; not on Linux, nor where the desktop app doesn't run. */}
           <SmartScreenNote class="downloads__note downloads__warn" steps />
           {/* Where the desktop app doesn't run (data-lite), #lite comes before this section and is the way in on this
-              device, so here only how to get the desktop app onto a computer; its files are behind "Other systems and downloads". */}
+              device, so here only how to get the desktop app onto a computer; its files are behind "Windows and Linux downloads", the same list by its name there. */}
           <div class="downloads__lite if-lite">
             <p>It runs on Windows 10 and 11 and {keep("64-bit")} Linux. To install it, open this page on that computer, or take its file below.</p>
           </div>
@@ -163,7 +163,7 @@ const formats = ["MP4", "MOV", "MKV", "WebM", "AVI", "M4V", "WMV", "FLV", "MPEG"
             can't tell. The script under it closes it where a button above already offers the right file, and where
             the desktop app doesn't run (data-lite), since Lite comes first there; a link to #download opens it again. */}
         <details class="downloads__more" open>
-          <summary>Other systems and downloads</summary>
+          <summary><span class="if-app">Other systems and downloads</span><span class="if-lite">Windows and Linux downloads</span></summary>
           <div class="downloads__all">
             <p>Each system has two downloads. <b>Sub20</b> has FFmpeg, the part that does the compressing, built in: take this one. <b>Without FFmpeg</b> is smaller because it leaves FFmpeg out: it uses the one already on your computer, or offers to download it the first time it opens.</p>
             <p class="downloads__note">{LINUX_UNTESTED}</p>

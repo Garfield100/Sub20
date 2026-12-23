@@ -100,7 +100,7 @@
    other files behind "Other systems and downloads"; without JavaScript, or on a system the page can't
    tell, every file in a list. Where the desktop app doesn't run (data-lite), Lite's own section comes
    before this one (moved by the script at the end of #lite), and this one is "The desktop app": a line
-   on how to get it onto a computer, the files behind the same "Other systems and downloads". */
+   on how to get it onto a computer, the files behind the same list, called "Windows and Linux downloads" there. */
 .downloads { display: grid; gap: var(--s-6); align-content: start; }
 .downloads > h2 { max-width: 10em; }
 /* Only where no button below fits the visitor (no JavaScript, or a system the page can't tell). */
@@ -159,7 +159,7 @@
 /* What it is for, one game clip from plan to Discord (PayoffStory.astro): beside the download (the desktop
    app's) and in #lite (Lite's, where the desktop app doesn't run), as tall as the three steps (no --ratio). The
    first two are crops of a screenshot (--sw wide) at --cx, --cy, --cw × --ch, in the source's pixels: the plan
-   row from plan.webp (800 × 72), then the file chip alone from done.webp (970 × 180), drawn at about the plan's
+   row from plan.webp (756 × 72, cut at its first letter, so it starts under the step's words), then the file chip alone from done.webp (970 × 180), drawn at about the plan's
    scale (78% of the frame's column), so their words come out at about the size they are in the app. The third,
    the clip arriving in a chat, is under "Round 4". The steps' words are body size, and the finished size in
    them is ink. */
@@ -168,8 +168,8 @@
 .payoff__story > li { display: grid; gap: var(--s-3); }
 .payoff__story p { margin: 0; font-size: var(--t-body); color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); text-wrap: balance; }
 .payoff__crop { position: relative; width: 100%; aspect-ratio: var(--cw) / var(--ch); overflow: hidden; pointer-events: none; user-select: none; }
-.payoff__crop--plan { --sw: 800; --cx: 0; --cy: 0; --cw: 800; --ch: 72; }
-.payoff__crop--done { --sw: 970; --cx: 20; --cy: 12; --cw: 598; --ch: 110; width: 78%; }
+.payoff__crop--plan { --sw: 756; --cx: 0; --cy: 0; --cw: 756; --ch: 72; }
+.payoff__crop--done { --sw: 970; --cx: 23; --cy: 14; --cw: 586; --ch: 104; width: 78%; }
 .payoff__crop img { position: absolute; max-width: none; height: auto; width: calc(var(--sw) / var(--cw) * 100%); left: calc(var(--cx) / var(--cw) * -100%); top: calc(var(--cy) / var(--ch) * -100%); }
 
 /* The five questions fit one screen at 1440x900 (723px of the 708 the kit's screen holds at the kit's 24px
@@ -209,7 +209,7 @@
      app's ground is the page's), and the words stay readable: the plan from 1440p on, and the file's name and
      size alone, on the chip's own ground and corners */
   #download .frame.payoff { padding: 0; border: 0; border-radius: 0; background: none; }
-  .payoff__crop--plan { --cx: 124; --cw: 676; }
+  .payoff__crop--plan { --cx: 100; --cw: 640; }
   .payoff__crop--done { --cx: 154; --cy: 25; --cw: 406; --ch: 86; width: 83%; background: #1c2028; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--p-ink) 12%, transparent); }
 }
 /* Stacked (below 1024px), the three steps come last, so the way in (the button, or where the desktop app
@@ -218,7 +218,7 @@
 /* From 1024 to 1279px the frame beside the words is narrow: the plan from 1440p on, and the chip wider, so
    both stay at about the app's own size. */
 @media (min-width: 1024px) and (max-width: 1279px) {
-  .payoff__crop--plan { --cx: 124; --cw: 676; }
+  .payoff__crop--plan { --cx: 100; --cw: 640; }
   .payoff__crop--done { width: 90%; }
 }
 
@@ -228,42 +228,75 @@
 .doc .wrap > * + * { margin-top: var(--s-5); }
 .doc h1 { font-size: clamp(36px, 2.4vw + 26px, 56px); max-width: 20ch; }
 .doc .doc__lead { font-size: var(--t-lead); line-height: 1.5; max-width: 62ch; }
-.doc h2 { font-size: clamp(26px, 1vw + 22px, 34px); margin-top: var(--s-8); }
-.doc h3 { font-size: var(--t-lead); margin-top: var(--s-6); }
+.doc h2 { font-size: clamp(26px, 1vw + 22px, 34px); }
+.doc h3 { font-size: var(--t-lead); }
+/* A heading stands nearer its own text than the text before it. The child selectors carry the weight:
+   as plain ".doc h2" the stack's rule above won, and every heading sat 24px from both. */
+.doc .wrap > h2 { margin-top: var(--s-8); }
+.doc .wrap > h3 { margin-top: var(--s-6); }
+.doc .wrap > h2 + * { margin-top: var(--s-4); }
+.doc .wrap > h3 + * { margin-top: var(--s-3); }
 .doc p, .doc li { max-width: 68ch; line-height: 1.7; }
+.doc li { text-wrap: pretty; }
 .doc ul, .doc ol { padding-left: 1.4em; display: grid; gap: var(--s-2); }
 .doc ul { list-style: disc; }
 .doc ol { list-style: decimal; }
 .doc li { padding-left: 0.2em; }
 .doc li::marker { color: var(--p-muted); font-variant-numeric: tabular-nums; }
-.doc a:not(.btn):not(.link) { color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--p-ink) 40%, transparent); }
+/* One underline: the kit draws a second one under a paragraph's links, as a background. */
+.doc a:not(.btn):not(.link) { background: none; padding-bottom: 0; color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--p-ink) 40%, transparent); }
 .doc a:not(.btn):not(.link):hover { text-decoration-color: currentColor; }
 .doc code { font-family: var(--font-mono); font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(--p-surface); }
 .doc img.doc__shot { display: block; max-width: min(100%, 720px); height: auto; border-radius: var(--r-md); border: 1px solid var(--line); }
-.doc table { width: 100%; border-collapse: collapse; margin-top: var(--s-5); }
+/* As wide as what it holds, the text's column at least: across the whole page a short row's cells sat
+   500px apart. */
+.doc table { min-width: min(100%, 38rem); border-collapse: collapse; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: var(--s-3) var(--s-4) var(--s-3) 0; border-bottom: 1px solid var(--line); line-height: 1.5; }
 .doc th { font-weight: 500; color: var(--p-muted); font-size: var(--t-small); }
 .doc tbody th { color: var(--p-ink); font-size: inherit; }
+/* The index's five guides as three and two: four columns left the fifth alone in a row. */
+.doc .doc__lead + .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+/* A cell that is one download takes the row's height, so it is easy to hit (the words alone are 21px). */
+.doc td > .dl { display: inline-block; padding-block: var(--s-3); margin-block: calc(-1 * var(--s-3)); }
 .doc .table-scroll { overflow-x: auto; padding-left: 14px; margin-left: -14px; } /* room for the system mark */
 .doc .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-5); margin-top: var(--s-7); }
-.doc .cards a { display: grid; gap: var(--s-2); padding: var(--s-6); border-radius: var(--r-lg); background: var(--p-surface); text-decoration: none; color: var(--p-ink); }
+.doc .wrap > h2 + .cards { margin-top: var(--s-5); }
+.doc .cards a:not(.btn, .link) { display: grid; align-content: start; gap: var(--s-2); padding: var(--s-6); border-radius: var(--r-lg); background: var(--p-surface); color: var(--p-ink); transition: background-color var(--dur) var(--ease); }
+.doc .cards a:not(.btn, .link):is(:hover, :focus-visible) { background: color-mix(in oklab, var(--p-surface) 90%, var(--p-ink)); }
 .doc .cards a span { color: var(--p-muted); line-height: 1.5; }
 .doc .cards a:not(.btn):not(.link) { text-decoration: none; } /* a card is the link; its words stay plain */
+@media (min-width: 640px) { .doc :is(th, td):not(:last-child) { padding-right: var(--s-6); } }
 @media (max-width: 639px) {
   .is-doc main > .doc { padding-top: calc(var(--nav) + var(--s-7)); }
+  .doc .wrap > h2 { margin-top: var(--s-7); }
   .doc table { font-size: var(--t-small); }
+  /* The comparison's five columns were a word wide each and still ran off the screen: each row becomes a
+     short list, its cells named from data-tool (the column heads stay for a screen reader). */
+  .doc .stack, .doc .stack :is(tbody, tr, tbody th) { display: block; }
+  .doc .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .doc .stack tr { padding-block: var(--s-4); border-bottom: 1px solid var(--line); }
+  .doc .stack :is(th, td) { padding: 0; border: 0; }
+  .doc .stack tbody th { padding-bottom: var(--s-2); font-size: var(--t-body); }
+  .doc .stack td { display: grid; grid-template-columns: 10.5em minmax(0, 1fr); padding-top: var(--s-1); }
+  .doc .stack td::before { content: attr(data-tool); content: attr(data-tool) / ""; color: var(--p-muted); }
 }
 
-/* The changelog: CHANGELOG.md as written, less its own title and opening lines. */
-.changelog > h1, .changelog > h1 + p { display: none; }
+/* The changelog: CHANGELOG.md as written, less its own title and opening lines (cut in its page). */
 .changelog h2 { font-size: clamp(26px, 1vw + 22px, 34px); margin-top: var(--s-8); }
 .changelog h3 { font-size: var(--t-lead); margin-top: var(--s-6); }
 .changelog > * + * { margin-top: var(--s-4); }
 
-/* A guide's date, under its lead; a command, in a block that scrolls sideways (wrapping broke lines after a flag's hyphen). */
+/* On /download/ the button is the visitor's own file; with none to name, the list is the next thing anyway. */
+.doc .wrap > .get:not([data-for]) { display: none; }
+.doc .wrap > .get-note { margin-top: var(--s-3); color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); }
+.doc .wrap > .get-note b { color: var(--p-ink); font-weight: 500; }
+
+/* A guide's date, under its lead; a command, whose lines break only between its options
+   (each is a span; inside one, a line broke after a flag's hyphen). */
 .doc .doc__checked { color: color-mix(in srgb, var(--p-ink) 76%, var(--p-bg)); font-size: var(--t-small); }
-.doc pre { max-width: 100%; overflow-x: auto; padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--p-surface); line-height: 1.6; }
-.doc pre code { padding: 0; background: none; white-space: pre; }
+.doc pre { max-width: min(100%, 68ch); padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--p-surface); line-height: 1.6; }
+.doc pre code { padding: 0; background: none; white-space: normal; }
+.doc pre span { white-space: nowrap; }
 
 /* A guide's way back to the guides, above its heading. */
 .doc .doc__crumbs + h1 { margin-top: var(--s-3); }
@@ -274,19 +307,23 @@
    section is two screens exactly (390x844, 1712px; 32px there made it 8px longer). Any room
    the two screens leave goes there too, so the guides end on the section's foot and nothing opens
    between the questions or under the last guide, which made the gap to the close wider than the
-   page's others. The guide links that wrap keep their arrow after their last word (a block, not the
-   kit's flex row, which pushed it to the right edge), 44px tall on one line; the summary rides up into
-   the link's bottom padding, under the link, so the whole 44px still takes the tap. */
+   page's others. The guide links are 44px tall on one line; the summary rides up into the link's bottom
+   padding, under the link, so the whole 44px still takes the tap. */
 @media (max-width: 639px) {
   #faq > .wrap > .grid { flex: 1 1 auto; grid-template-rows: auto auto 1fr; }
   #faq .faq__grid > .faq__more { align-self: end; }
   .faq__guides { margin-top: 0; gap: var(--s-1); }
   .faq__guides > li { gap: 0; }
   .faq__guides > li > span { margin-top: -6px; }
-  html .faq__guides .link { position: relative; z-index: 1; display: block; min-height: 0; padding-block: 10px; line-height: 1.5; text-wrap: balance; }
-  html .faq__guides .link::after { margin-left: var(--s-2); }
-  html:not([data-motion="off"]) .faq__guides .link { padding-block: 10px; background: none; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+  html .faq__guides .link { position: relative; z-index: 1; min-height: 0; }
+  html:not([data-motion="off"]) .faq__guides .link { padding-block: 10px; }
 }
+/* A guide link that wraps keeps its arrow after its last word and its line under every line: a block, not
+   the kit's flex row, which pushed the arrow to the column's right edge. */
+html .faq__guides .link { display: block; line-height: 1.5; text-wrap: balance; }
+html .faq__guides .link::after { margin-left: var(--s-2); }
+html:not([data-motion="off"]) .faq__guides .link { background: none; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+html:not([data-motion="off"]) .faq__guides .link:hover { text-decoration-color: currentColor; }
 
 /* Where the desktop app doesn't run (a phone, a tablet, a Mac: data-lite, set by Base's head script),
    .if-lite shows and .if-app hides. Without JavaScript the computer's parts show. */
@@ -312,8 +349,11 @@
    to the shots' row (their panels grow, the shot centred in them), not the words', which would open a
    gap between a card's words and its shot. */
 @media (min-width: 1024px) { #features .grid { grid-template-rows: auto 1fr; } }
-/* a tablet: one card a row, so the shots stay big enough to read, with room between the cards */
-@media (min-width: 640px) and (max-width: 1023px) { #features .grid { row-gap: var(--s-7); } #features .grid > .card { grid-column: 1 / -1; } }
+/* a tablet: one card a row, so the shots stay big enough to read, with room between the cards. The cards
+   no longer make two screens there, so the halves aren't evened out and keep the cards' own gap: evened,
+   they left 192px in the middle and 133px of empty ground at the foot. */
+@media (min-width: 640px) and (max-width: 1023px) { #features { min-height: 0; } #features > .wrap { grid-template-rows: auto auto; row-gap: var(--s-7); }
+  #features .grid { row-gap: var(--s-7); } #features .grid > .card { grid-column: 1 / -1; } }
 
 /* The trim bracket, the site's own device. */
 /* The app's bracket (src/lib/components/Timeline.svelte and DropStage.svelte, public/icon.svg): two
@@ -387,6 +427,11 @@ html:not([data-motion="off"]) .link:has(> .dl-mark):is(:hover, :focus-visible) {
 @media (hover: hover) and (pointer: fine) { a:hover .dl-mark { transform: translateY(2px); } }
 a:focus-visible .dl-mark { transform: translateY(2px); }
 @media (prefers-reduced-motion: reduce) { .dl-mark { transition: none; } a:is(:hover, :focus-visible) .dl-mark { transform: none; } }
+/* On a phone the kit makes a .link 44px tall and draws its line at the foot of that, 10px under the words:
+   the same height is padding here, and the line is drawn inside it. (Links in a sentence are a line tall.) */
+@media (max-width: 639px) {
+  html:not([data-motion="off"]) .link:not(.get-note .link, .downloads__note .link, .hero__other) { padding-block: 10px; background-origin: content-box; }
+}
 /* the size and its mark stay on one line; on a phone the link may break after "Download," */
 .dl__end { white-space: nowrap; }
 /* What each download is, under its column's name in /download/'s table. */
@@ -594,3 +639,15 @@ a:focus-visible .dl-mark { transform: translateY(2px); }
    44px target (z-index: the hero window's masked frame is a layer over it, as over the note). */
 .hero__other::before { content: ""; position: absolute; inset: -10px 0; }
 @media (max-width: 639px) { .hero .btn-row > .hero__other { min-height: 0; margin: var(--s-2) 0 0; } }
+
+/* On paper: dark words on white, without the bar (fixed, it was printed over every page's first lines),
+   the close and the buttons. */
+@media print {
+  html:root { --p-bg: #fff; --p-surface: #f3f3f3; --p-ink: #111; --p-muted: #444; }
+  html, body { background: none; }
+  .nav, .skip-link, footer.closing, .btn, .get-note, .doc__crumbs, .doc h2:has(+ .cards), .doc h2 + .cards { display: none !important; }
+  .is-doc main > .doc { padding: 0; }
+  main > :is(section, .section) { min-height: 0 !important; padding-block: var(--s-6) !important; }
+  :is(h1, h2, h3) { break-after: avoid; }
+  :is(tr, li, pre, figure, .card) { break-inside: avoid; }
+}

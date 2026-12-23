@@ -40,7 +40,7 @@ import { u } from "../../lib/site";
   <p>FFmpeg is the free command-line tool that does the encoding inside many video apps, Sub20 included. Work out the video bitrate first:</p>
   <p><b>video kbps = size in MB × 8192 ÷ seconds − sound kbps</b></p>
   <p>For 50 seconds starting 5 seconds in, at 20 MB with 128 kbps sound: 20 × 8192 ÷ 50 − 128 = 3149, so round down to 3100k.</p>
-  <pre><code>ffmpeg -ss 5 -i clip.mp4 -t 50 -c:v libx264 -b:v 3100k -maxrate 3100k -bufsize 3100k -c:a aac -b:a 128k -movflags +faststart clip-20mb.mp4</code></pre>
+  <pre><code><span>ffmpeg -ss 5</span> <span>-i clip.mp4</span> <span>-t 50</span> <span>-c:v libx264</span> <span>-b:v 3100k</span> <span>-maxrate 3100k</span> <span>-bufsize 3100k</span> <span>-c:a aac</span> <span>-b:a 128k</span> <span>-movflags +faststart</span> <span>clip-20mb.mp4</span></code></pre>
   <p><code>-ss</code> and <code>-t</code> keep the 50 seconds, <code>-maxrate</code> and <code>-bufsize</code> stop the encoder spending past the average, and <code>+faststart</code> lets Discord start playing before the whole file has loaded. On a busy 1080p 60 fps test clip it came out at 18.3 MB. Check the size each time: if a file lands over, lower <code>-b:v</code> by a tenth and run it again. Sub20 does that check and the retry by itself.</p>
 
   <h2>Other ways to get it there</h2>
