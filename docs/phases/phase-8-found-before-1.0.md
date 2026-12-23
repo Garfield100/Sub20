@@ -6,7 +6,7 @@
 The two faults the December critique reproduced are fixed before 1.0, and the guidance the agents work from is true. Serves priorities 1 and 2.
 
 ## In scope
-The five tasks below. T1 and T2 are for 1.0, and so is T5. T3 is for 1.0 only if its check fails in time. T4 holds nothing.
+The six tasks below. T1, T2 and T5 are for 1.0, and T6 takes them to testers first. T3 is for 1.0 only if its check fails in time. T4 holds nothing.
 
 ## Out of scope
 New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite beyond T1's half (Phase 5).
@@ -107,6 +107,21 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - Look at the same seek elsewhere: still frames, filmstrips, and a `.ts` trimmed inside a long still, which showed picture from after it (P8-T2).
 
 **Acceptance.** Automated: an e2e encode of the clip above, trimmed between keyframes and after the last one, with its picture from the first frame and in time with its sound. Manual: none.
+
+### P8-T6: 0.9.8, ready for the owner's tag
+**Depends on:** P8-T5, P5-T1, P5-T2, P4-T8. **Model:** Opus.
+
+The way P6-T8 prepared 0.9.7, so that testers run what 1.0 ships before the wait for them ends on 10 January.
+- **The version** (`npm run set-version -- 0.9.8`) and `CHANGELOG.md`'s `[Unreleased]` as `## [0.9.8]`, read against the commits since 0.9.7 and written for people who use the app.
+- **A read of what the changes touched:** the guides, `docs/using-sub20.md` and `docs/testing.md`, for sound tracks, trims, short results and Lite.
+- **CI, then `release.yml` run by hand on `main`.** Check its files, `latest.json` (every key, each with a signature) and the notes.
+- **The whole engine once more on this machine,** with the graphics card: P8's test clips through `h264_nvenc`, whole and trimmed, since their tests encode on the CPU.
+
+**The owner:** tags `v0.9.8` and publishes the draft. Publishing deploys the site.
+
+**After:** the live site answers on every page and lists 0.9.8, and the update feed says 0.9.8.
+
+**Acceptance.** Automated: CI and the dry run. Manual: none beyond the owner's tag.
 
 ---
 
