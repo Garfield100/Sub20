@@ -254,16 +254,17 @@
 .doc th, .doc td { text-align: left; vertical-align: top; padding: var(--s-3) var(--s-4) var(--s-3) 0; border-bottom: 1px solid var(--line); line-height: 1.5; }
 .doc th { font-weight: 500; color: var(--p-muted); font-size: var(--t-small); }
 .doc tbody th { color: var(--p-ink); font-size: inherit; }
-/* The index's five guides as three and two: four columns left the fifth alone in a row. */
-.doc .doc__lead + .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+/* The index's five guides as three and two, or as one list: two or four columns left the fifth alone in a row. */
+.doc .doc__lead + .cards { grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .doc .doc__lead + .cards { grid-template-columns: repeat(3, 1fr); } }
 /* A cell that is one download takes the row's height, so it is easy to hit (the words alone are 21px). */
-.doc td > .dl { display: inline-block; padding-block: var(--s-3); margin-block: calc(-1 * var(--s-3)); }
+.doc td > a.dl:not(.btn) { display: inline-block; padding-block: var(--s-3); margin-block: calc(-1 * var(--s-3)); }
 .doc .table-scroll { overflow-x: auto; padding-left: 14px; margin-left: -14px; } /* room for the system mark */
 .doc .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-5); margin-top: var(--s-7); }
 .doc .wrap > h2 + .cards { margin-top: var(--s-5); }
 .doc .cards a:not(.btn, .link) { display: grid; align-content: start; gap: var(--s-2); padding: var(--s-6); border-radius: var(--r-lg); background: var(--p-surface); color: var(--p-ink); transition: background-color var(--dur) var(--ease); }
 .doc .cards a:not(.btn, .link):is(:hover, :focus-visible) { background: color-mix(in oklab, var(--p-surface) 90%, var(--p-ink)); }
-.doc .cards a span { color: var(--p-muted); line-height: 1.5; }
+.doc .cards a span { color: var(--p-muted); line-height: 1.5; text-wrap: pretty; }
 .doc .cards a:not(.btn):not(.link) { text-decoration: none; } /* a card is the link; its words stay plain */
 @media (min-width: 640px) { .doc :is(th, td):not(:last-child) { padding-right: var(--s-6); } }
 @media (max-width: 639px) {
@@ -647,6 +648,7 @@ a:focus-visible .dl-mark { transform: translateY(2px); }
   html, body { background: none; }
   .nav, .skip-link, footer.closing, .btn, .get-note, .doc__crumbs, .doc h2:has(+ .cards), .doc h2 + .cards { display: none !important; }
   .is-doc main > .doc { padding: 0; }
+  :is(.frame, .panel, .payoff__file, .payoff__avatar) { background: none !important; }
   main > :is(section, .section) { min-height: 0 !important; padding-block: var(--s-6) !important; }
   :is(h1, h2, h3) { break-after: avoid; }
   :is(tr, li, pre, figure, .card) { break-inside: avoid; }

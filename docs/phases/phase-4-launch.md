@@ -357,10 +357,10 @@ The AppImage's update is unchecked: the Arch sitting was skipped.
 - **Manual:** none. Before and after pictures of what changed go to the owner with the report.
 
 **Built:** 2026-12-23. An Impeccable critique (a design review and its detector, apart from each other) and 190 pictures of the old build gave one ranked list; the hero is the same pixel for pixel in seven views.
-- **Text pages:** headings stand 64px under the text before them and 16px over their own (a heavier rule had put 24px on both sides); links have one underline, not two; tables are as wide as what they hold; a size keeps its unit on its line; the guide cards answer the pointer, and the index lays its five out as three and two.
+- **Text pages:** a heading stands nearer its own text than the text before it (on a computer 64px over and 16px under a section's; a heavier rule had put 24px on both sides); links have one underline, not two; tables are as wide as what they hold; a size keeps its unit on its line; the guide cards answer the pointer, and the index lays its five out as three and two, or below 1024px as one list.
 - **Next steps:** `/download/` opens with the visitor's own file under its lead, the same button and note as the hero's, and says where the desktop app doesn't run that Lite does. There the home page's list is called "Windows and Linux downloads", since no system had been offered before "Other systems".
 - **Phones:** the comparison is a short list per question instead of five columns cut off at the edge; the FFmpeg command wraps between its options; link lines sit under their words, not 10px below.
-- **Home:** six app pictures (plan, done, running, mix and their narrow ones) were in Segoe UI, taken before the app's font had loaded, and were taken again from the mock at the same sizes, saying the same. The features no longer leave 133px of empty ground on a tablet, and wrapped guide links keep their arrows.
+- **Home:** six app pictures (plan, done, running, mix and their narrow ones) were in Segoe UI, taken before the app's font had loaded, and were taken again from the mock, saying the same, at the same sizes but for the plan (756px wide, not 800: cut at its first letter, so it starts under the step's words). The features no longer leave 133px of empty ground on a tablet, and wrapped guide links keep their arrows.
 - **Printing** had no styles: pale text, and the bar over each page's first lines. Now dark on white, without the bar, the close or the buttons.
 - **Changelog page:** one `h1`, and no empty "Unreleased" right after a release.
 
@@ -371,11 +371,11 @@ The AppImage's update is unchecked: the Arch sitting was skipped.
 | Pages wider than the screen, 1,508 checks from 320 to 2560 | 0 | 0 |
 | Internal links, 32 | 0 broken | 0 broken |
 | Pages without exactly one `h1` | 1 | 0 |
-| Lighthouse on a phone, median of 5 in turn: home | 99 | 99 |
-| the write-up | 99 | 100 |
-| the guide, all 16 runs (5, then 11 because the 5 said 99 and 96) | 97.5 | 98 |
+| Lighthouse on a phone, median, the builds in turn: home, two sets of 5 | 99 and 100 | 99 and 100 |
+| the guide, 21 runs | 97 | 98 |
+| the write-up, 21 runs | 99 | 99 |
 
-Accessibility, best practices and search were 100 in every Lighthouse run. `scripts/demo/check-hero.mts` passes. Left over: the backlog's "From the site's design round".
+A set of 5 moved up to 4 points either way on the text pages (the write-up went 99 to 100 in one and 99 to 96 in the next), so those two were run again. Accessibility, best practices and search were 100 in every Lighthouse run. `scripts/demo/check-hero.mts` passes. Left over: the backlog's "From the site's design round".
 
 ### P4-T9: Issue #2: the number and path helpers' tests [done 2026-12-09]
 **Depends on:** none. **Model:** Sonnet.
