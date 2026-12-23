@@ -2,8 +2,15 @@
 // The repository's CHANGELOG.md, without its own title and opening lines,
 // which the page's heading and lead replace.
 import Doc from "../../layouts/Doc.astro";
-import { Content } from "../../../../CHANGELOG.md";
+import { compiledContent } from "../../../../CHANGELOG.md";
 import { RELEASES } from "../../lib/site";
+
+const html = await compiledContent();
+const versions = html
+  .slice(html.indexOf("<h2"))
+  // Right after a release "Unreleased" has nothing under it, and the page would open on an empty heading.
+  .replace(/^<h2 id="unreleased">.*?<\/h2>\s*(?=<h2)/, "");
+if (!versions.startsWith("<h2")) throw new Error("CHANGELOG.md has no version headings");
 ---
 
 <Doc
@@ -12,8 +19,6 @@ import { RELEASES } from "../../lib/site";
   heading="Sub20 changelog"
   lead="What changed in each version, newest first."
 >
-  <div class="changelog">
-    <Content />
-  </div>
+  <div class="changelog" set:html={versions} />
   <p class="muted">Every version and its downloads are on the <a href={RELEASES}>releases page</a>.</p>
 </Doc>

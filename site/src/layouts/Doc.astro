@@ -18,6 +18,11 @@ interface Props {
 }
 const { title, description, current, heading, lead } = Astro.props;
 
+// A size or a rate keeps its unit on one line ("under 20" never ends a line with "MB" on the next). The
+// command in a guide holds no such pair, so copying it stays safe.
+const keepUnits = (text: string) => text.replace(/(\d) (MB|GB|KB|kB|kbps|Mbps)\b/g, "$1\u00a0$2");
+const words = keepUnits(await Astro.slots.render("default"));
+
 const abs = (path: string) => new URL(u(path), Astro.site).href;
 const slug = Astro.url.pathname.match(/\/guides\/([^/]+)\/?$/)?.[1];
 const guide = GUIDES.find((g) => g.slug === slug);
@@ -55,9 +60,9 @@ const article = guide && {
       {/* The way back: the drawn arrow, turned to point back, before the words. */}
       {guide && <nav class="doc__crumbs" aria-label="Breadcrumb"><a class="link doc__back" href={u("guides/")}><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"></path><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"></path></svg>All guides</a></nav>}
       <h1 id="doc-h">{heading}</h1>
-      {lead && <p class="doc__lead">{lead}</p>}
+      {lead && <p class="doc__lead">{keepUnits(lead)}</p>}
       {guide && <p class="doc__checked">Checked against Sub20 on <time datetime={guide.checked}>{checked}</time></p>}
-      <slot />
+      <Fragment set:html={words} />
       {guide && (
         <>
           <h2>More guides</h2>

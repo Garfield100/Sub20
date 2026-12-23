@@ -1,6 +1,17 @@
 ---
 import Doc from "../../layouts/Doc.astro";
 import { u } from "../../lib/site";
+
+const TOOLS = ["Sub20", "HandBrake", "LosslessCut", "Online compressors"];
+// One row per question, its answers in the order of TOOLS.
+const ROWS = [
+  ["Aims at a file size", "Yes, and checks the result", "No: you set quality or bitrate", "No", "Some do"],
+  ["Constant quality", "Optional first attempt, with size-limit fallback", "Yes", "No", "Some do"],
+  ["Trim before encoding", "Two handles on a filmstrip", "By time or frame numbers", "Yes, its main job", "Some do"],
+  ["Encodes on the graphics card", "Yes", "Yes", "Cuts without encoding", "On their servers"],
+  ["Your video leaves your computer", "No", "No", "No", "Yes, it is uploaded"],
+  ["Price", "Free, open source", "Free, open source", "Free, open source (paid in app stores)", "Often free up to a size"],
+];
 ---
 
 <Doc
@@ -11,17 +22,16 @@ import { u } from "../../lib/site";
   lead="Sub20 does one job: trim a clip and fit it under a size. The tools below do more, or other things. This is where each one fits."
 >
   <div class="table-scroll">
-    <table>
-      <thead>
-        <tr><td></td><th scope="col">Sub20</th><th scope="col">HandBrake</th><th scope="col">LosslessCut</th><th scope="col">Online compressors</th></tr>
+    {/* The roles are a table's own, written out because a phone lays the rows out as lists (.stack), which
+        takes them away in some browsers. */}
+    <table class="stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row"><td role="cell"></td>{TOOLS.map((tool) => <th scope="col" role="columnheader">{tool}</th>)}</tr>
       </thead>
-      <tbody>
-        <tr><th scope="row">Aims at a file size</th><td>Yes, and checks the result</td><td>No: you set quality or bitrate</td><td>No</td><td>Some do</td></tr>
-        <tr><th scope="row">Constant quality</th><td>Optional first attempt, with size-limit fallback</td><td>Yes</td><td>No</td><td>Some do</td></tr>
-        <tr><th scope="row">Trim before encoding</th><td>Two handles on a filmstrip</td><td>By time or frame numbers</td><td>Yes, its main job</td><td>Some do</td></tr>
-        <tr><th scope="row">Encodes on the graphics card</th><td>Yes</td><td>Yes</td><td>Cuts without encoding</td><td>On their servers</td></tr>
-        <tr><th scope="row">Your video leaves your computer</th><td>No</td><td>No</td><td>No</td><td>Yes, it is uploaded</td></tr>
-        <tr><th scope="row">Price</th><td>Free, open source</td><td>Free, open source</td><td>Free, open source (paid in app stores)</td><td>Often free up to a size</td></tr>
+      <tbody role="rowgroup">
+        {ROWS.map(([question, ...answers]) => (
+          <tr role="row"><th scope="row" role="rowheader">{question}</th>{answers.map((answer, i) => <td role="cell" data-tool={TOOLS[i]}>{answer}</td>)}</tr>
+        ))}
       </tbody>
     </table>
   </div>
