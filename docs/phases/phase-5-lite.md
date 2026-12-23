@@ -34,7 +34,7 @@ Lite is one click from the site's hero. Three faults from the backlog, each smal
 - **`can.history` hides the button.** Only the title bar needed it: `h` moves the playhead, and the other ways into History belong to the folder watch. Lite's own history list went with it, since nothing could show it.
 - **Tests:** `settings.test.ts`, and two `?lite` window specs: no History, and Settings drawn from a list with a size kept twice, which fails without the fix.
 
-### P5-T2: Lite's encode path under test
+### P5-T2: Lite's encode path under test [done 2026-12-23]
 **Depends on:** P5-T1, P8-T1. **Model:** Opus.
 
 `fit.ts` says in two comments that no spec covers it, and Mediabunny updates are checked by hand. The critique ran the real `fit` in headless Edge through the e2e harness: open `lite-lab.html`, set the file, import `fit`, `probe` and the planner in the page, and read the result back with FFprobe.
@@ -53,6 +53,15 @@ Lite is one click from the site's hero. Three faults from the backlog, each smal
 Skip with a reason where the browser encodes no video, and say in the report whether CI's Chrome does. Delete the two `shortcut:` comments the spec answers.
 
 **Acceptance.** Automated: the spec, here and in CI's Window job. Manual: none.
+
+**Built:** 2026-12-23.
+- **`e2e/lite.spec.mts`** drops each clip on Lite's own backend and compresses it, rather than calling `fit`, so the plan, the refusal of anything over and the stage's still frames are under it too. FFprobe and FFmpeg read the results. Each line it guards was broken in turn (tags, track names, languages, Mediabunny's pick of the sound, the hole, the MPEG-TS clock, the still frames, HDR), and a test failed each time.
+- **CI's Chrome encodes,** H.264 and AV1 on the processor, with sound as Opus, so nothing skips there. It decodes no HEVC, so the HDR clip is VP9. The size test's clip is one that encoder can fit: on a noisier one it was still 3% over after three tries, and Lite saved nothing, as it should. The Window job installs Ubuntu's FFmpeg, and a missing FFmpeg fails there instead of skipping.
+- **One sound track with a hole goes through `mix`** (`hasHole`), found by its packets' times, once a job. An MP4 answers at once; an MKV or MPEG-TS is read through for it, 4 to 7 s for 3.8 GB, and Cancel works meanwhile. None of the owner's 114 recordings has such a hole (the worst strays 0.03 s, against 0.1), so an ordinary clip keeps Mediabunny's path. That holds with mixing off too.
+- **An MPEG-TS clip is counted from its first picture or sound** (`clockStart`), in its length, its still frames and filmstrip, and its trim. Its length was wrong as well: a 6 s clip read as 7.4 s, and one cut from a stream at 5,000 s as 5,007 s. Other clips stay on their own clock, because that is the clock Chromium plays an MP4, MKV or WebM on (checked with ones whose first picture is at 1.4 s); it doesn't play MPEG-TS.
+- **Both `shortcut:` comments** about checking by hand after a Mediabunny update are gone: run the spec.
+- **The review's finds, fixed:** Cancel was ignored during the hole check and the encode then ran to its end (it could be before too, in a shorter gap); packets that share one time, in an MKV with laced sound and no stated length, read as a hole and lost sound; an MPEG-TS that begins just before its clock starts over (26.5 hours) came out empty.
+- **Left as it was:** an MPEG-TS cut between keyframes has no still frame until its first keyframe.
 
 ---
 

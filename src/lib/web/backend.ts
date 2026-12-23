@@ -97,13 +97,15 @@ async function canvasUrl(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<s
 
 /** Frames at the given times, drawn `height` pixels tall. */
 async function* frames(path: string, times: number[], height: number) {
-  const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await media();
+  const { ALL_FORMATS, BlobSource, CanvasSink, Input, clockStart } = await media();
   const input = new Input({ source: new BlobSource(blobAt(path)), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) return;
     const sink = new CanvasSink(track, { height, fit: "contain" });
-    for await (const wrapped of sink.canvasesAtTimestamps(times)) {
+    // The sound can begin a moment before the picture; there, the first picture.
+    const [zero, first] = [await clockStart(input), await track.getFirstTimestamp()];
+    for await (const wrapped of sink.canvasesAtTimestamps(times.map((time) => Math.max(zero + time, first)))) {
       yield wrapped ? await canvasUrl(wrapped.canvas) : "";
     }
   } finally {

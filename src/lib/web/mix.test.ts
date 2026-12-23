@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AudioSample, EncodedPacket } from "mediabunny";
-import { RATE, mix, sortSound, type Track } from "./mix.ts";
+import { RATE, hasHole, mix, sortSound, type Track } from "./mix.ts";
 
 const track = (id: number, readable = true) => ({ id, canDecode: async () => readable });
 const ids = (sorted: Awaited<ReturnType<typeof sortSound<ReturnType<typeof track>>>>) =>
@@ -39,13 +39,19 @@ const FRAMES = 1024;
  * A track with packets from `from` to `to` but none in `holes`, silent but for a beep of one second at `beep`.
  * Decoding counts time from the first packet it is given, so a hole doesn't show in the samples' times.
  */
-function made({ from = 0, to = 12, holes = [], beep = -9, rate = RATE, channels = 1, level = 0.5 }: {
+function made({ from = 0, to = 12, holes = [], beep = -9, rate = RATE, channels = 1, level = 0.5, written = (time: number) => time }: {
   from?: number; to?: number; holes?: number[][]; beep?: number; rate?: number; channels?: number; level?: number;
+  /** A packet's time as the file has it. */
+  written?: (time: number) => number;
 }): Track {
   const packets: EncodedPacket[] = [];
+  /** When each was recorded, whatever time it is given. */
+  const recorded: number[] = [];
   for (let n = 0; from + (n * FRAMES) / rate < to; n++) {
     const at = from + (n * FRAMES) / rate;
-    if (!holes.some(([start, end]) => at >= start && at < end)) packets.push(new EncodedPacket(new Uint8Array(1), "key", at, FRAMES / rate));
+    if (holes.some(([start, end]) => at >= start && at < end)) continue;
+    packets.push(new EncodedPacket(new Uint8Array(1), "key", written(at), FRAMES / rate));
+    recorded.push(at);
   }
   const before = (time: number) => packets.filter((p) => p.timestamp <= time).at(-1) ?? null;
   return {
@@ -64,7 +70,7 @@ function made({ from = 0, to = 12, holes = [], beep = -9, rate = RATE, channels 
           const data = new Float32Array(FRAMES * channels);
           // Its last channel only: the right one, or one of 5.1's surrounds.
           for (let f = 0; f < FRAMES; f++) {
-            const t = packets[i].timestamp + f / rate;
+            const t = recorded[i] + f / rate;
             if (t >= beep && t < beep + 1) data[(channels - 1) * FRAMES + f] = level;
           }
           yield new AudioSample({ data, format: "f32-planar", numberOfChannels: channels, sampleRate: rate, timestamp });
@@ -74,9 +80,16 @@ function made({ from = 0, to = 12, holes = [], beep = -9, rate = RATE, channels 
   };
 }
 
-/** When the mix's right side is heard, from and to in seconds, how loud, and how long the mix is. */
+/** Times as an MKV has them that puts eight packets in a block and doesn't say how long they are: in the last block of
+ * each cluster, 48 packets here, all eight read as the first's. */
+const laced = (time: number) => {
+  const n = Math.round((time * RATE) / FRAMES);
+  return ((n % 48 >= 40 ? n - (n % 8) : n) * FRAMES) / RATE;
+};
+
+/** When the mix's right side is heard, from and to and for how long in seconds, how loud, and how long the mix is. */
 async function heard(tracks: Track[], start = 0, end = Infinity) {
-  let [from, to, peak, length] = [NaN, NaN, 0, 0];
+  let [from, to, loud, peak, length] = [NaN, NaN, 0, 0, 0];
   for await (const sample of mix(tracks, start, end)) {
     assert.equal(sample.timestamp, length, "each sample follows the one before");
     const right = new Float32Array(sample.numberOfFrames);
@@ -85,12 +98,13 @@ async function heard(tracks: Track[], start = 0, end = Infinity) {
       if (value < 0.01) return;
       if (Number.isNaN(from)) from = sample.timestamp + i / RATE;
       to = sample.timestamp + i / RATE;
+      loud += 1 / RATE;
       peak = Math.max(peak, value);
     });
     length += sample.numberOfFrames / RATE;
     sample.close();
   }
-  return { from, to, peak, length };
+  return { from, to, loud, peak, length };
 }
 
 const near = (value: number, wanted: number, by = 0.03) => assert.ok(Math.abs(value - wanted) < by, `${value} should be ${wanted}`);
@@ -130,6 +144,13 @@ describe("Lite's mix keeps each track's time", () => {
     near(length, 12);
   });
 
+  it("drops nothing where several packets share one time", async () => {
+    const { from, loud, length } = await heard([made({ beep: 2, written: laced }), silent()]);
+    near(from, 2);
+    near(loud, 1);
+    near(length, 12);
+  });
+
   it("leaves an ordinary clip's sound as it was", async () => {
     const { from, to, peak, length } = await heard([made({ beep: 2 }), silent()]);
     near(from, 2, 2 / RATE);
@@ -149,5 +170,35 @@ describe("Lite's mix keeps each track's time", () => {
 
   it("makes nothing of tracks with no sound in the kept part", async () => {
     assert.equal((await heard([made({ to: 4 }), made({ to: 4 })], 6, 10)).length, 0);
+  });
+});
+
+describe("a hole in the only sound track", () => {
+  const holed = [[3, 6]];
+  it("is found, one large or several small that add up", async () => {
+    assert.equal(await hasHole(made({ holes: holed }), 0, Infinity), true);
+    assert.equal(await hasHole(made({ holes: Array.from({ length: 8 }, (_, i) => [i + 0.3, i + 0.36]) }), 0, Infinity), true);
+    assert.equal(await hasHole(made({ holes: holed }), 4, 11), true, "the kept part begins inside it");
+  });
+
+  it("doesn't count outside the kept part", async () => {
+    assert.equal(await hasHole(made({ holes: holed }), 7, 11), false);
+    assert.equal(await hasHole(made({ holes: holed }), 0, 2), false);
+  });
+
+  it("isn't seen in an ordinary track, one that starts late, or times rounded to the millisecond as MKV has them", async () => {
+    assert.equal(await hasHole(made({}), 0, Infinity), false);
+    assert.equal(await hasHole(made({ from: 3 }), 0, Infinity), false);
+    const written = (time: number) => Math.round(time * 1000) / 1000;
+    assert.equal(await hasHole(made({ rate: 44100, to: 600, written }), 0, Infinity), false);
+  });
+
+  it("isn't a block of packets that share one time, and is still found after one", async () => {
+    assert.equal(await hasHole(made({ written: laced }), 0, Infinity), false);
+    assert.equal(await hasHole(made({ written: laced, holes: holed }), 0, Infinity), true);
+  });
+
+  it("isn't looked for once the job is canceled", async () => {
+    await assert.rejects(hasHole(made({}), 0, Infinity, AbortSignal.abort()), { name: "AbortError" });
   });
 });

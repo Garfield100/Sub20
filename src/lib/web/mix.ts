@@ -10,7 +10,7 @@
 // The conversion's `process` can't make it: that is called only while the
 // first track has samples, so the others stopped when it did.
 
-import { AudioSample, AudioSampleSink, EncodedPacketSink, type InputAudioTrack } from "mediabunny";
+import { AudioSample, AudioSampleSink, EncodedPacketSink, type EncodedPacket, type InputAudioTrack } from "mediabunny";
 
 /** The mix's sample rate. */
 export const RATE = 48000;
@@ -51,6 +51,16 @@ export interface Track {
 export const toMix = (track: InputAudioTrack): Track => ({ samples: new AudioSampleSink(track), packets: new EncodedPacketSink(track) });
 
 /**
+ * How far the decoder is behind the packets' times once `next` follows `packet`, which played for `length`. Packets
+ * that share one time are a block whose own times the file doesn't give (laced sound in some MKVs): that is no lead to
+ * forget, or the step after them would look like a hole.
+ */
+function fallBehind(behind: number, packet: EncodedPacket, next: EncodedPacket, length: number): number {
+  const now = behind + next.timestamp - packet.timestamp - length;
+  return next.timestamp === packet.timestamp ? now : Math.max(0, now);
+}
+
+/**
  * A track's decoded samples, at the times its packets have. Chromium's decoder
  * counts time from the first packet it gets and takes no notice of a hole
  * (December 2026), so the packets are followed alongside, and decoding starts
@@ -67,9 +77,9 @@ async function* inTime({ samples, packets }: Track, start: number, end: number):
     for await (const sample of samples.samples(from, end)) {
       while (packet && !hole && packet.timestamp - behind <= sample.timestamp) {
         const next = await packets.getNextPacket(packet, only);
-        const now = next ? behind + next.timestamp - packet.timestamp - sample.duration : 0;
+        const now = next ? fallBehind(behind, packet, next, sample.duration) : 0;
         if (next && now > SLACK_SECONDS) hole = { after: packet.timestamp - behind, until: next.timestamp };
-        behind = Math.max(0, now);
+        behind = now;
         packet = next;
       }
       // Later than the last packet before the hole, it is sound from after it.
@@ -82,6 +92,35 @@ async function* inTime({ samples, packets }: Track, start: number, end: number):
     if (!hole) return;
     from = hole.until;
   }
+}
+
+/**
+ * Whether enough of a track is missing between `start` and `end`, in one hole or several, for what follows to be
+ * heard early unless it goes through `mix`. By the packets' times alone: in an MP4 the one before a hole is stated to
+ * last through it. An MP4 lists them all in one place; an MKV or MPEG-TS is read through for them, 4 to 7 s for 3.8 GB
+ * (December 2026).
+ */
+export async function hasHole({ samples, packets }: Track, start: number, end: number, signal?: AbortSignal): Promise<boolean> {
+  // How long a packet plays: the longest of the first few, since some codecs vary it.
+  let length = 0;
+  let decoded = 0;
+  for await (const sample of samples.samples(start, end)) {
+    length = Math.max(length, sample.duration);
+    sample.close();
+    if (++decoded === 20) break;
+  }
+  const only = { metadataOnly: true };
+  let packet = (await packets.getPacket(start, only)) ?? (await packets.getFirstPacket(only));
+  let behind = 0;
+  while (packet) {
+    signal?.throwIfAborted();
+    const next = await packets.getNextPacket(packet, only);
+    if (!next || next.timestamp >= end) return false;
+    behind = fallBehind(behind, packet, next, length);
+    if (behind > SLACK_SECONDS) return true;
+    packet = next;
+  }
+  return false;
 }
 
 /** A stretch of a track's sound, at the track's own rate. */
