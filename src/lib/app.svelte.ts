@@ -820,7 +820,7 @@ class App {
       const offset = clip.start;
       clip.start = Math.min(clip.duration, offset + cut.start);
       clip.end = Math.min(clip.duration, offset + cutEnd);
-      clip.result = { ...$state.snapshot(result), output: cut.output, sizeBytes: cut.sizeBytes, duration: cut.duration, shortOf: null };
+      clip.result = { ...$state.snapshot(result), output: cut.output, sizeBytes: cut.sizeBytes, duration: cut.duration, shortOf: null, stopped: null };
       clip.cutStart = 0;
       clip.cutEnd = cut.duration;
       clip.resultThumbs = [];

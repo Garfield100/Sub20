@@ -90,6 +90,8 @@ export interface JobResult {
   duration: number;
   /** The length it was to have, when the source gave out clearly before it. The original is kept then. */
   shortOf: number | null;
+  /** Set with `shortOf` when the result is as long as planned and only one of its tracks gave out, `at` seconds in. */
+  stopped: { track: "picture" | "sound"; at: number } | null;
   width: number;
   height: number;
   videoKbps: number;
@@ -364,7 +366,7 @@ export interface Capabilities {
   download: boolean;
   /** Hand a result to another app (phones), through the system's share sheet. */
   share: boolean;
-  /** Keep history between sessions. */
+  /** Keep a history of what was compressed, and show it. */
   history: boolean;
   /** Cut a finished result shorter without compressing it again. */
   cut: boolean;

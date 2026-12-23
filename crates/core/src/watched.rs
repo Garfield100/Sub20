@@ -119,6 +119,7 @@ mod tests {
             target_mb: Some(20.0),
             replaced_original: false,
             short_of: None,
+            stopped: None,
         }
     }
 

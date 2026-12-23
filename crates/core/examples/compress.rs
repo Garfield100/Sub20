@@ -1,16 +1,17 @@
 //! Compresses videos from the command line with the same engine the app
 //! uses, and prints what happened. Handy for trying real clips.
 //!
-//! cargo run -p sub20-core --example compress -- [--mb 20] [--encoder NAME] [--short-side N] [--out DIR] [--json] FILE...
+//! cargo run -p sub20-core --example compress -- [--mb 20] [--encoder NAME] [--short-side N] [--trim START END] [--out DIR] [--json] FILE...
 //!
 //! `--short-side` turns automatic resolution off and caps the picture's short side.
+//! `--trim` keeps that part of every file, in seconds.
 //! `--json` prints one line of JSON per file instead (the source as the engine
 //! probed it, and the result or the error), for `scripts/record-clips.mts`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sub20_core::job::{EncodeOptions, JobEvent, JobSpec, Origin};
+use sub20_core::job::{EncodeOptions, JobEvent, JobSpec, Origin, Trim};
 use sub20_core::Engine;
 
 #[tokio::main]
@@ -19,6 +20,7 @@ async fn main() {
     let mut out: Option<PathBuf> = None;
     let mut files = Vec::new();
     let mut json = false;
+    let mut trim = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -35,13 +37,17 @@ async fn main() {
                 options.max_short_side =
                     Some(args.next().and_then(|v| v.parse().ok()).expect("--short-side needs a number"));
             }
+            "--trim" => {
+                let mut seconds = || args.next().and_then(|v| v.parse().ok()).expect("--trim needs a start and an end");
+                trim = Some(Trim { start: seconds(), end: seconds() });
+            }
             "--out" => out = args.next().map(PathBuf::from),
             "--json" => json = true,
             _ => files.push(PathBuf::from(arg)),
         }
     }
     if files.is_empty() {
-        eprintln!("usage: compress [--mb 20] [--encoder NAME] [--short-side N] [--out DIR] [--json] FILE...");
+        eprintln!("usage: compress [--mb 20] [--encoder NAME] [--short-side N] [--trim START END] [--out DIR] [--json] FILE...");
         std::process::exit(2);
     }
 
@@ -73,7 +79,7 @@ async fn main() {
         let file_shown = file.display().to_string();
         let spec = JobSpec {
             input: file,
-            trim: None,
+            trim,
             options: options.clone(),
             output_dir: out.clone(),
             origin: Origin::Manual,
@@ -95,7 +101,7 @@ async fn main() {
         }
         match outcome {
             Ok(r) => println!(
-                "  done: {:.2} MB of {:.0} MB ({:.1}% of the limit), {}x{}, {} kbps, {} in {:.1}s, {} attempt(s){}",
+                "  done: {:.2} MB of {:.0} MB ({:.1}% of the limit), {}x{}, {} kbps, {} in {:.1}s, {} attempt(s){}{}",
                 r.size_bytes as f64 / 1048576.0,
                 r.original_bytes as f64 / 1048576.0,
                 r.size_bytes as f64 / (options.target_mb * 1048576.0) * 100.0,
@@ -106,6 +112,9 @@ async fn main() {
                 r.elapsed_seconds,
                 r.attempts,
                 r.fell_back_from.map(|f| format!(", fell back from {f}")).unwrap_or_default(),
+                r.short_of
+                    .map(|s| format!(", short: {:.2}s of {s:.2}s, {:?}", r.duration, r.stopped))
+                    .unwrap_or_default(),
             ),
             Err(error) => println!("  failed: {error}"),
         }

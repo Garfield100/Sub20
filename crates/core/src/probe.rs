@@ -10,6 +10,8 @@ use serde_json::Value;
 use crate::error::{Error, Result};
 #[cfg(feature = "engine")]
 use crate::ffmpeg::{self, Tools};
+#[cfg(any(feature = "engine", test))]
+use crate::job::Track;
 
 /// What the planner and the UI need to know about a source file.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -82,18 +84,27 @@ impl MediaInfo {
     }
 }
 
-/// Runs FFprobe on `path`.
 #[cfg(feature = "engine")]
-pub async fn probe(tools: &Tools, path: &Path) -> Result<MediaInfo> {
+async fn ask(tools: &Tools, path: &Path, seconds: u64, args: &[&str]) -> Result<String> {
     let mut cmd = tools.ffprobe();
-    cmd.args(crate::command::LOCAL_ONLY)
-        .args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams"])
-        .arg(path);
-    let out = ffmpeg::run(&mut cmd, Duration::from_secs(30)).await?;
+    cmd.args(crate::command::LOCAL_ONLY).args(["-v", "error"]).args(args).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(seconds)).await?;
     if !out.ok {
         return Err(Error::Unreadable(path.to_path_buf(), ffmpeg::tail(&out.stderr, 2)));
     }
-    let root = json(&out.stdout).map_err(|e| Error::Unreadable(path.to_path_buf(), e))?;
+    Ok(out.stdout)
+}
+
+#[cfg(feature = "engine")]
+async fn facts(tools: &Tools, path: &Path) -> Result<Value> {
+    let text = ask(tools, path, 30, &["-print_format", "json", "-show_format", "-show_streams"]).await?;
+    json(&text).map_err(|e| Error::Unreadable(path.to_path_buf(), e))
+}
+
+/// Runs FFprobe on `path`.
+#[cfg(feature = "engine")]
+pub async fn probe(tools: &Tools, path: &Path) -> Result<MediaInfo> {
+    let root = facts(tools, path).await?;
     let mut unreadable = Vec::new();
     for track in without_decoder(&root) {
         if !decodes(tools, path, track).await {
@@ -116,6 +127,132 @@ async fn decodes(tools: &Tools, path: &Path, track: u32) -> bool {
     cmd.args(["-v", "error"]).args(crate::command::LOCAL_ONLY).arg("-i").arg(path);
     cmd.args(["-map", &format!("0:a:{track}"), "-t", "0.1", "-f", "null", "-"]);
     ffmpeg::run(&mut cmd, Duration::from_secs(15)).await.map_or(true, |out| out.ok)
+}
+
+/// A packet of a file, in seconds by the file's own clock.
+#[cfg(any(feature = "engine", test))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Packet {
+    /// `None` for subtitles, data and, in [`Held`], tracks that aren't kept.
+    pub track: Option<Track>,
+    pub stream: u32,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Lists a file's packets, all or those of an `interval` (FFprobe's words).
+#[cfg(feature = "engine")]
+async fn packets(tools: &Tools, path: &Path, interval: Option<&str>) -> Result<Vec<Packet>> {
+    let entries = "packet=codec_type,stream_index,pts_time,dts_time,duration_time";
+    let mut args = vec!["-show_entries", entries, "-of", "csv"];
+    if let Some(interval) = interval {
+        args.extend(["-read_intervals", interval]);
+    }
+    Ok(read_packets(&ask(tools, path, 120, &args).await?))
+}
+
+#[cfg(any(feature = "engine", test))]
+fn read_packets(text: &str) -> Vec<Packet> {
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.trim().split(',').collect();
+            let [_, kind, stream, pts, dts, length, ..] = fields[..] else { return None };
+            // AVI and MPEG state only when a packet is decoded.
+            let start: f64 = pts.parse().or_else(|_| dts.parse()).ok()?;
+            let track = match kind {
+                "video" => Some(Track::Picture),
+                "audio" => Some(Track::Sound),
+                _ => None,
+            };
+            let end = start + length.parse().unwrap_or(0.0);
+            Some(Packet { track, stream: stream.parse().ok()?, start, end })
+        })
+        .collect()
+}
+
+/// Where a result's picture and sound end, in seconds. Zero for one it
+/// doesn't have.
+#[cfg(any(feature = "engine", test))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Ends {
+    pub picture: f64,
+    pub sound: f64,
+}
+
+/// Asks where a result ends, by its packets, not by the length it states:
+/// FFprobe gives an empty track the file's length, and an MP4 with B-frames
+/// states its picture short when the last frames follow a still.
+#[cfg(feature = "engine")]
+pub(crate) async fn ends(tools: &Tools, path: &Path) -> Result<Ends> {
+    Ok(last_ends(&packets(tools, path, None).await?))
+}
+
+#[cfg(any(feature = "engine", test))]
+fn last_ends(packets: &[Packet]) -> Ends {
+    let end = |track| packets.iter().filter(|p| p.track == Some(track)).fold(0.0, |last: f64, p| last.max(p.end));
+    Ends { picture: end(Track::Picture), sound: end(Track::Sound) }
+}
+
+/// What a source states and really holds around the place where a result's
+/// track ends, in seconds from the start of the part kept.
+#[cfg(any(feature = "engine", test))]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Held {
+    pub picture: Stated,
+    pub sound: Stated,
+    pub packets: Vec<Packet>,
+}
+
+/// Where a source says a track begins and ends, if it does.
+#[cfg(any(feature = "engine", test))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Stated {
+    pub start: Option<f64>,
+    pub end: Option<f64>,
+}
+
+/// Looks at a source `from..until`, seconds into the part kept, which begins
+/// at `start`. `sound` holds the places of the audio tracks kept.
+#[cfg(feature = "engine")]
+pub(crate) async fn held(tools: &Tools, path: &Path, sound: &[u32], start: f64, from: f64, until: f64) -> Result<Held> {
+    let root = facts(tools, path).await?;
+    let clock = root.pointer("/format/start_time").and_then(num).unwrap_or(0.0) + start;
+    // It has an end, or FFprobe 9.0 now and then lists nothing and reports success.
+    let interval = format!("+{:.3}%{:.3}", (start + from).max(0.0), clock + until);
+    Ok(read_held(&root, sound, clock, packets(tools, path, Some(&interval)).await?))
+}
+
+/// `clock` is where the part kept begins by the file's own clock.
+#[cfg(any(feature = "engine", test))]
+fn read_held(root: &Value, sound: &[u32], clock: f64, mut packets: Vec<Packet>) -> Held {
+    let streams = root.get("streams").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let picture: Vec<&Value> = streams.iter().filter(|s| is_kind(s, "video") && !is_cover(s)).take(1).collect();
+    let audio = (0..).zip(streams.iter().filter(|s| is_kind(s, "audio")));
+    let sound: Vec<&Value> = audio.filter(|(place, _)| sound.contains(place)).map(|(_, s)| s).collect();
+    let stated = |kept: &[&Value]| {
+        let start = |stream: &Value| stream.get("start_time").and_then(num);
+        let end = |stream: &Value| {
+            // Matroska states a track's end in a tag.
+            let tag = || stream.pointer("/tags/DURATION").and_then(Value::as_str).and_then(crate::timecode::parse);
+            stream.get("duration").and_then(num).map(|length| start(stream).unwrap_or(0.0) + length).or_else(tag)
+        };
+        Stated {
+            start: kept.iter().filter_map(|s| start(s)).reduce(f64::min).map(|t| t - clock),
+            end: kept.iter().filter_map(|s| end(s)).reduce(f64::max).map(|t| t - clock),
+        }
+    };
+    let is_kept =
+        |stream: u32| picture.iter().chain(&sound).any(|s| s.get("index").and_then(num) == Some(f64::from(stream)));
+    for packet in &mut packets {
+        packet.start -= clock;
+        packet.end -= clock;
+        packet.track = packet.track.filter(|_| is_kept(packet.stream));
+    }
+    Held { picture: stated(&picture), sound: stated(&sound), packets }
+}
+
+fn is_cover(stream: &Value) -> bool {
+    stream.pointer("/disposition/attached_pic").and_then(Value::as_i64) == Some(1)
 }
 
 fn is_kind(stream: &Value, kind: &str) -> bool {
@@ -192,8 +329,6 @@ fn read(root: &Value, unreadable_audio: Vec<u32>) -> std::result::Result<MediaIn
     let empty = Vec::new();
     let streams = root.get("streams").and_then(Value::as_array).unwrap_or(&empty);
     let format = root.get("format").cloned().unwrap_or(Value::Null);
-
-    let is_cover = |s: &Value| s.pointer("/disposition/attached_pic").and_then(Value::as_i64) == Some(1);
 
     let video = streams.iter().find(|s| is_kind(s, "video") && !is_cover(s));
     let sound: Vec<&Value> = (0..)
@@ -375,6 +510,44 @@ mod tests {
         assert_eq!(info.fps, Some(24.0));
         assert_eq!(info.video_kbps, Some(400.0));
         assert_eq!(info.rotation, 0);
+    }
+
+    #[test]
+    fn packets_say_where_a_result_ends() {
+        let text = "packet,video,0,4.9,4.8,0.1\npacket,video,0,11.9,4.9,0.1,\npacket,audio,1,N/A,11.5,0.5\r\npacket,data,2,0.0,0.0,20.0\npacket,video,0,N/A,N/A,N/A\nformat,1.4\n";
+        let packets = read_packets(text);
+        assert_eq!(packets.len(), 4, "one without a time is left out: {packets:?}");
+        assert_eq!(last_ends(&packets), Ends { picture: 12.0, sound: 12.0 });
+        assert_eq!(last_ends(&packets[..2]).sound, 0.0, "no sound");
+        assert_eq!(last_ends(&read_packets("")), Ends::default());
+    }
+
+    #[test]
+    fn a_source_says_what_it_states_and_holds_of_the_kept_tracks() {
+        let root = json(
+            r#"{"streams":[
+            {"index":0,"codec_type":"video","duration":"50.0","disposition":{"attached_pic":1}},
+            {"index":1,"codec_type":"video","start_time":"1.5","duration":"8.0"},
+            {"index":2,"codec_type":"audio","start_time":"1.0","tags":{"DURATION":"00:00:13.000000000"}},
+            {"index":3,"codec_type":"audio","start_time":"1.0","duration":"40.0"},
+            {"index":4,"codec_type":"video","duration":"60.0"}]}"#,
+        )
+        .unwrap();
+        let listed = read_packets(
+            "packet,video,1,9.4,9.4,0.1\npacket,audio,2,12.5,12.5,0.5\npacket,audio,3,30,30,1\npacket,video,4,30,30,1",
+        );
+        // The part kept begins two seconds in, and the file's clock at one.
+        let held = read_held(&root, &[0], 3.0, listed.clone());
+        assert_eq!(held.picture, Stated { start: Some(-1.5), end: Some(6.5) });
+        assert_eq!(held.sound, Stated { start: Some(-2.0), end: Some(10.0) });
+        assert_eq!(
+            held.packets.iter().map(|p| p.track).collect::<Vec<_>>(),
+            [Some(Track::Picture), Some(Track::Sound), None, None]
+        );
+        assert_eq!((held.packets[1].start, held.packets[1].end), (9.5, 10.0));
+        assert_eq!(read_held(&root, &[0, 1], 3.0, listed).sound.end, Some(38.0), "mixed, the longest counts");
+        let silent = json(r#"{"streams":[{"index":0,"codec_type":"video"}]}"#).unwrap();
+        assert_eq!(read_held(&silent, &[], 0.0, Vec::new()), Held::default(), "FLV states no track's length");
     }
 
     #[test]

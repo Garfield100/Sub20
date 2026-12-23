@@ -91,7 +91,7 @@
           sizeProblem = read.problem;
           return;
         }
-        // Lite keeps the list as it is given, and the same size twice stops the list from drawing.
+        // Lite puts its list right only as it opens, and the same size twice stops the list from drawing.
         void app.saveSettings((n) => {
           if (!n.sizes.includes(read.mb)) n.sizes.push(read.mb);
         });

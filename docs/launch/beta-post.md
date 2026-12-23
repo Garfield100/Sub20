@@ -1,6 +1,6 @@
 # The beta message
 
-For finding testers before 1.0. **Send it once 0.9.7 is published**, not before: 0.9.6 keeps a clip's location in the compressed file. The wait for testers ends on 10 January 2027 with whatever has come in.
+For finding testers before 1.0. **It can go out now:** 0.9.7 is published, and 0.9.6 kept a clip's location in the compressed file. The wait for testers ends on 10 January 2027 with whatever has come in.
 
 It asks for five minutes, not a week. Change anything that doesn't sound like you.
 

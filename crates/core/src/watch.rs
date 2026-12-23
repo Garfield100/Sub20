@@ -545,7 +545,7 @@ fn dispatch(shared: &Arc<Shared>, config: &WatchSettings, path: PathBuf, k: Stri
             // Cut short by its source: the original stays, as it holds more.
             Ok(result) if originals == Originals::Delete && result.short_of.is_some() => Outcome::Done,
             Ok(result) => {
-                let to_bin = |file: &Path| trash::delete(file).map_err(std::io::Error::other);
+                let to_bin = |file: &Path| shared.engine.to_bin(file);
                 if let Err(e) = put_away(&path, &result.output, originals, to_bin) {
                     log::warn!("folder watch could not tidy {}: {e}", path.display());
                 }

@@ -208,6 +208,17 @@ describe("each mock flag opens without error", () => {
     await page.getByRole("button", { name: "Settings" }).waitFor();
     await page.waitForLoadState("networkidle");
     assert.equal(await page.getByRole("button", { name: "Or choose a folder of videos" }).count(), 0, "Lite has no folders");
+    assert.equal(await page.getByRole("button", { name: "History" }).count(), 0, "Lite keeps no history");
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test("?lite, with a size saved twice", { skip: !wasm && "plan.wasm isn't built (node scripts/build-plan-wasm.mjs)" }, async () => {
+    const { page, errors } = await open("?lite", undefined, undefined, (page) =>
+      page.addInitScript(() => localStorage.setItem("sub20-lite-settings", JSON.stringify({ sizes: [20, 8, 20] }))));
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Remove 20 MB" }).waitFor();
+    assert.deepEqual(await page.locator(".chip").allInnerTexts(), ["8 MB", "20 MB"]);
     assert.deepEqual(errors, []);
     await page.close();
   });

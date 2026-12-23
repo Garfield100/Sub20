@@ -3,13 +3,22 @@
 // drives design work, so it must say what the app would: the size, the sound and the verdict.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { open, start, stop } from "./harness.mts";
 
 before(start, { timeout: 120_000 });
 after(stop);
 
-const wasm = existsSync(new URL("../src/lib/web/plan.wasm", import.meta.url));
+const built = new URL("../src/lib/web/plan.wasm", import.meta.url);
+const wasm = existsSync(built);
+
+/** Said with a failure: git ignores plan.wasm, so a local one can be older than the planner it is made from. */
+function older() {
+  const made = statSync(built).mtimeMs;
+  const sources = ["../crates/core/src/", "../crates/plan-wasm/src/"].map((folder) => new URL(folder, import.meta.url));
+  const newer = sources.some((folder) => readdirSync(folder).some((file) => statSync(new URL(file, folder)).mtimeMs > made));
+  return newer ? "plan.wasm is older than the engine's source: run node scripts/build-plan-wasm.mjs, then this again. " : "";
+}
 
 test("the mock plans as the Rust planner does", { skip: !wasm && "plan.wasm isn't built (node scripts/build-plan-wasm.mjs)" }, async () => {
   const { page, errors } = await open();
@@ -85,7 +94,7 @@ test("the mock plans as the Rust planner does", { skip: !wasm && "plan.wasm isn'
               }
     return { cases, capped, first: null };
   });
-  assert.equal(result.first, null, `the planners disagree (case ${result.cases}): ${JSON.stringify(result.first, null, 2)}`);
+  assert.equal(result.first, null, `${older()}the planners disagree (case ${result.cases}): ${JSON.stringify(result.first, null, 2)}`);
   assert.ok(result.cases >= 972, `only ${result.cases} cases`);
   assert.ok(result.capped >= 500, `only ${result.capped} capped`);
   assert.deepEqual(errors, []);

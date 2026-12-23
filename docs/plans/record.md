@@ -638,6 +638,26 @@ from 0.5 s missing, or 1% of a longer clip, 5 s at most
 measure: on a clip of 1 frame a second it ended at 17 s (`h264_nvenc`) and
 18 s (libx264) of 20 s written in full.
 
+**Reading a result's packets every time** (P8-T2, 22 December 2026, FFprobe
+9.0.2): about 0.09 s on a small file, 0.31 to 0.39 s on 450 MB. Its stated
+lengths are no use for this: an empty picture track in an MKV or fragmented
+MP4 is given the file's length, and a libx264 MP4 whose picture ends at 11.9 s
+stated 5.03 s (two last frames after a still).
+
+**A source's stated lengths don't settle it alone.** A healthy clip whose
+last frame is held for 7 s states 11.97 s of picture; libx264 and SVT-AV1
+gave 5.0 s, NVENC 11.97 s. FLV states no track's length. So the source's
+packets are listed around that point too (`engine::gave_out`). Two scripts of
+the rule, of 105 and 113 made cases, healthy, dead and cut off, in MP4,
+fragmented MP4, MOV, MKV, WebM, FLV, AVI, TS, WMV and MPEG, were right on all
+of them with 9.0.2; the e2e tests hold the main ones. On Ubuntu's 6.1.1 the
+second was right on 75, and the other 38 are trims inside a held frame, which
+9.0.2 leaves without a picture and 6.1.1 fills by repeating a frame.
+FFmpeg's "partial file" warning can't stand in for it: it was
+missing for 10 of 12 cut-off 30 Mbps clips. FFprobe's `-read_intervals` needs
+an end: with none it listed nothing in 24 of 255 reads, with exit code 0; with
+one, in 0 of 765.
+
 ## Sub20 Lite
 
 Built in November 2026: the shared planner as WebAssembly (about 170 kB),
@@ -673,3 +693,23 @@ Two traps found and fixed in `fit.ts`:
 The home page was built on 13 November 2026 (plan 1 has the details). The
 screenshots under `site/public/img` were taken from the app on the mock
 backend.
+
+### Short trims on `h264_nvenc` (0.9.8's check on the graphics card, Windows 11, 23 December 2026)
+
+`main` at `bcca5ee`, through the `compress` example's `--trim`. RTX 5070 Ti laptop GPU, FFmpeg 9.0.2.
+
+**This week's fixes on the three NVENC encoders:** nine generated clips of 12 s (MP4, MKV and TS; a picture shorter than its sound; a second sound track that starts late; a TS and an MP4 cut in half; an MP4 whose picture dies at 5 s, and one whose sound does), whole and trimmed from 4 to 10 s, at 5 MB.
+- All 54 results are under the limit.
+- The halved MP4 and the two with a dead track are said to end early each time (18 of 18), with the right track and time; nothing else is. The halved TS states no length, so nothing can tell.
+- The trimmed TS begins 0.18 s late, the fault P8-T5 fixes.
+
+**The owner's recordings, read only:** 14 of them, each at 5 MB (1 to 9 s), 10 MB (2 to 17 s) and 20 MB (4 to 24 s), `h264_nvenc`.
+
+| Size | First try over | By |
+| --- | --- | --- |
+| 5 MB | 6 of 14 | 2.5 to 9.2% |
+| 10 MB | 7 of 14 | 0.8 to 7.4% |
+| 20 MB | 6 of 14 | 0.0 to 12.8% |
+
+- One retry was enough each time, landing at 93.0 to 99.9%. None changed the picture's size or the encoder.
+- "First tries per encoder" had 5 of 26 over, on whole clips.

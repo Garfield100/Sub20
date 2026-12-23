@@ -4,13 +4,13 @@
 // the desktop engine. Nothing leaves the machine.
 
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, Quality, StreamTarget, canEncodeAudio,
+  ALL_FORMATS, AudioSampleSource, BlobSource, BufferTarget, Conversion, Input, MPEG_TS, Mp4OutputFormat, Output, Quality, StreamTarget, canEncodeAudio,
   type AudioCodec, type VideoSample,
 } from "mediabunny";
 import type { Codec, MediaInfo, Plan } from "../types";
 import { gpuTakes } from "./gpu";
 import { ConstantQualityMiss, placeOnGpu, tryToFit, type Attempt } from "./attempts";
-import { Mixer, RATE, sortSound } from "./mix";
+import { hasHole, mix, sortSound, toMix } from "./mix";
 import { DISK_FROM_BYTES, newResult, resultsFolder } from "./store";
 import { loadPlanner } from "./planner";
 
@@ -78,13 +78,43 @@ export interface FitEvents {
   signal?: AbortSignal;
 }
 
+/**
+ * Where the window's 0 is on the file's own clock, which is what every time in Mediabunny counts on. Browsers play an
+ * MP4 or MKV on that same clock, so there it is 0. They don't play MPEG-TS, which starts at 1.4 s when FFmpeg makes it
+ * and anywhere when it was cut from a stream, so there it is the first picture or sound.
+ */
+export async function clockStart(input: Input): Promise<number> {
+  return (await input.getFormat()) === MPEG_TS ? await input.getFirstTimestamp() : 0;
+}
+
+/** The part of a file the plan keeps, on the file's own clock; undefined for all of it from 0 on. */
+async function keptPart(input: Input, plan: Plan): Promise<{ start: number; end: number } | undefined> {
+  const start = (await clockStart(input)) + plan.start;
+  if (plan.trimmed) return { start, end: start + plan.duration };
+  // Mediabunny leaves out what comes before 0, where an MPEG-TS begins just before its clock starts over.
+  return start < 0 ? { start, end: Infinity } : undefined;
+}
+
+/** Whether the one sound track that will be used has a hole (`hasHole`). */
+async function aloneWithHole(file: File, plan: Plan, mixAudio: boolean, signal?: AbortSignal): Promise<boolean> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const { carried, others } = await sortSound(await input.getAudioTracks(), await input.getPrimaryAudioTrack());
+    if (!carried || (mixAudio && others.length)) return false;
+    const { start, end } = (await keptPart(input, plan)) ?? { start: 0, end: Infinity };
+    return await hasHole(toMix(carried), start, end, signal);
+  } finally {
+    input.dispose();
+  }
+}
+
 /** Reads what the planner needs from a file. */
 export async function probe(file: File): Promise<MediaInfo> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
     const video = await input.getPrimaryVideoTrack();
     const { carried: audio, others, unreadable } = await sortSound(await input.getAudioTracks(), await input.getPrimaryAudioTrack());
-    const duration = await input.computeDuration();
+    const duration = (await input.computeDuration()) - (await clockStart(input));
     const stats = video ? await video.computePacketStats(240) : null;
     // A plain string: TypeScript's DOM types list only the SDR transfer names.
     const transfer: string | null = video ? ((await video.getColorSpace()).transfer ?? null) : null;
@@ -140,7 +170,9 @@ export async function fit(
 
   // Large results go to disk, so a 1 GB limit doesn't hold a 1 GB file in memory.
   const folder = (plan.targetBytes ?? plan.expectedBytes) >= DISK_FROM_BYTES ? await resultsFolder() : null;
-  const encoding = { ...settings, hardware };
+  // Alone, a track keeps Mediabunny's own path, which plays what follows a hole early. Asked once, not for each try.
+  const holed = audio !== null && (await aloneWithHole(file, plan, settings.mixAudio, signal));
+  const encoding = { ...settings, hardware, holed };
   const quantizer = plan.targetBytes === null ? undefined : settings.quantizer;
   const tried = await tryToFit({
     videoKbps: plan.videoKbps,
@@ -176,7 +208,7 @@ async function encode(
   videoKbps: number,
   quantizer: number | undefined,
   audio: AudioCodec | null,
-  settings: FitSettings,
+  settings: FitSettings & { holed: boolean },
   folder: FileSystemDirectoryHandle | null,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
@@ -209,15 +241,17 @@ async function encode(
       }
     });
   }
-  let mixer: Mixer | null = null;
   let done = false;
   try {
     const picture = await input.getPrimaryVideoTrack();
     const { carried, others } = await sortSound(await input.getAudioTracks(), await input.getPrimaryAudioTrack());
-    if (audio && settings.mixAudio) {
-      const start = plan.trimmed ? plan.start : 0;
-      if (others.length) mixer = new Mixer(others, start, start + plan.duration);
-    }
+    const sound = audio ? { codec: audio, quality: new Quality({ bitrate: plan.audioKbps * 1000 }) } : null;
+    const mixed = !sound || !carried ? null
+      : settings.mixAudio && others.length ? [carried, ...others]
+      : settings.holed ? [carried] : null;
+    let kept = await keptPart(input, plan);
+    // The mix and the picture begin together, and a file's own time needn't begin at 0.
+    if (mixed) kept ??= { start: Math.max(0, await input.getFirstTimestamp(picture ? [picture, ...mixed] : mixed)), end: Infinity };
     const width = plan.scaled ? plan.width : source.displayWidth;
     const height = plan.scaled ? plan.height : source.displayHeight;
     const colour = settings.toneMap && source.hdr && width && height
@@ -227,9 +261,8 @@ async function encode(
       input,
       output,
       // Every other track is discarded below: "primary" could pick sound this browser can't decode.
-      // shortcut: no spec covers this, only `sortSound`; check a clip with an unreadable track in lite-lab.html when Mediabunny is updated.
       tracks: "all",
-      trim: plan.trimmed ? { start: plan.start, end: plan.start + plan.duration } : undefined,
+      trim: kept,
       video: (track) => track.id !== picture?.id ? { discard: true } : {
         codec: MEDIABUNNY[settings.codec],
         forceTranscode: true,
@@ -245,19 +278,11 @@ async function encode(
         hardwareAcceleration: settings.hardware,
         ...colour,
       },
-      audio: (track) => audio && track.id === carried?.id
-        ? {
-            codec: audio,
-            forceTranscode: true,
-            quality: new Quality({ bitrate: plan.audioKbps * 1000 }),
-            ...(mixer
-              ? { numberOfChannels: 2, sampleRate: RATE, process: mixer.process, processedNumberOfChannels: 2, processedSampleRate: RATE }
-              : {}),
-          }
-        : { discard: true },
+      audio: (track) => sound && !mixed && track.id === carried?.id ? { ...sound, forceTranscode: true } : { discard: true },
       // Mediabunny copies the source's tags by default, its location among
       // them. A result carries none, as on the desktop (`command::NO_METADATA`).
-      tags: {},
+      // A composable one, which shares the file with the mix, copies none and refuses `tags`.
+      ...(mixed ? { composable: true } : { tags: {} }),
       showWarnings: false,
     });
     cancelConversion = () => {
@@ -265,23 +290,45 @@ async function encode(
       cancellation ??= conversion.cancel().catch(() => {});
     };
     // It copies each track's name and language too, and has no option for those.
-    // shortcut: no spec covers this or `tags`, check a tagged clip in lite-lab.html when Mediabunny is updated.
     for (const track of output.tracks) {
       track.metadata.name = undefined;
       track.metadata.languageCode = undefined;
     }
-    if (!conversion.isValid) {
+    if (!conversion.isValid || !conversion.utilizedTracks.length) {
       const reasons = conversion.discardedTracks.map((d) => `${d.track.type}: ${d.reason}`).join(", ");
       throw new Error(`This browser can't convert this file (${reasons}).`);
     }
     conversion.onProgress = onProgress;
+    signal?.throwIfAborted(); // A cancel since the top was heard by nobody.
     // The output can cross the ceiling while Conversion.init is still working.
     if (cancelForMiss) cancelConversion?.();
     const stop = () => void cancelConversion?.();
     signal?.addEventListener("abort", stop, { once: true });
     try {
-      await conversion.execute();
+      if (sound && mixed && kept) {
+        const track = new AudioSampleSource(sound);
+        output.addAudioTrack(track);
+        await output.start();
+        // In step, so neither piles up in memory waiting for the other.
+        for await (const sample of mix(mixed.map(toMix), kept.start, kept.end)) {
+          signal?.throwIfAborted(); // The conversion no longer does once the picture is finished.
+          await track.add(sample);
+          sample.close();
+          await conversion.execute({ until: sample.timestamp });
+        }
+        track.close();
+        await conversion.execute();
+        await output.finalize();
+      } else {
+        await conversion.execute();
+      }
     } catch (error) {
+      // Beside the mix, neither stops the other: not the conversion when the sound fails, nor the output's encoders.
+      if (mixed) {
+        cancelConversion?.();
+        await cancellation;
+        await output.cancel().catch(() => {});
+      }
       // A user abort is never reclassified as a CQ miss.
       signal?.throwIfAborted();
       if (cancelForMiss) throw new ConstantQualityMiss(written);
@@ -298,7 +345,6 @@ async function encode(
   } finally {
     // Cancel closes the output asynchronously; let that finish before cleanup.
     await cancellation;
-    await mixer?.close().catch(() => {});
     input.dispose();
     // A canceled or failed attempt leaves no file behind.
     if (disk && !done) {

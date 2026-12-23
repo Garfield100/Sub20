@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use sub20_core::job::{JobEvent, Origin};
+use sub20_core::job::{JobEvent, Origin, Stopped, Track};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
@@ -42,12 +42,12 @@ const RECHECK: Duration = Duration::from_secs(10);
 /// What became of one watched clip.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// `short`: the source gave out early, so the clip ends early.
+    /// `short`: what the clip does early, when its source gave out.
     Ready {
         name: String,
         bytes: u64,
         output: PathBuf,
-        short: bool,
+        short: Option<&'static str>,
     },
     Failed {
         name: String,
@@ -80,7 +80,7 @@ impl Notices {
                 name: file_name(&result.output),
                 bytes: result.size_bytes,
                 output: result.output.clone(),
-                short: result.short_of.is_some(),
+                short: result.short_of.map(|_| early(result.stopped)),
             }),
             JobEvent::Failed { id, .. } => {
                 self.forget(&id.to_string()).map(|source| Outcome::Failed { name: file_name(&source) })
@@ -244,6 +244,15 @@ fn names(list: &[&str]) -> String {
     }
 }
 
+/// What a clip whose source gave out does, after "is ready, but".
+fn early(stopped: Option<Stopped>) -> &'static str {
+    match stopped.map(|s| s.track) {
+        None => "ends early",
+        Some(Track::Picture) => "its picture stops early",
+        Some(Track::Sound) => "its sound stops early",
+    }
+}
+
 /// The title and text of one notice for everything that finished.
 pub fn summary(outcomes: &[Outcome]) -> Option<(String, String)> {
     let ready: Vec<_> = outcomes
@@ -263,11 +272,11 @@ pub fn summary(outcomes: &[Outcome]) -> Option<(String, String)> {
     let clips = |n: usize| if n == 1 { "1 clip".to_string() } else { format!("{n} clips") };
     Some(match (ready.as_slice(), failed.as_slice()) {
         ([], []) => return None,
-        ([(name, bytes, true)], []) => (
-            format!("{name} is ready, but ends early"),
+        ([(name, bytes, Some(short))], []) => (
+            format!("{name} is ready, but {short}"),
             format!("{}. The video may be damaged. Open Sub20 to see it.", size(*bytes)),
         ),
-        ([(name, bytes, false)], []) => {
+        ([(name, bytes, None)], []) => {
             (format!("{name} is ready"), format!("{}, ready to send. Open Sub20 to copy it.", size(*bytes)))
         }
         (ready, []) => (
@@ -377,7 +386,7 @@ mod tests {
             name: name.into(),
             bytes: (mb * 1024.0 * 1024.0) as u64,
             output: PathBuf::from(name),
-            short: false,
+            short: None,
         }
     }
 
@@ -399,16 +408,17 @@ mod tests {
 
     #[test]
     fn a_clip_that_ends_early_says_so() {
-        let mut clip = ready("clip.mp4", 8.0);
-        let Outcome::Ready { short, .. } = &mut clip else { unreachable!() };
-        *short = true;
-        assert_eq!(
-            said(&[clip]),
-            (
-                "clip.mp4 is ready, but ends early".into(),
-                "8.00 MB. The video may be damaged. Open Sub20 to see it.".into()
-            )
-        );
+        for (stopped, title) in [
+            (None, "clip.mp4 is ready, but ends early"),
+            (Some(Stopped { track: Track::Picture, at: 5.0 }), "clip.mp4 is ready, but its picture stops early"),
+            (Some(Stopped { track: Track::Sound, at: 5.0 }), "clip.mp4 is ready, but its sound stops early"),
+        ] {
+            let mut clip = ready("clip.mp4", 8.0);
+            let Outcome::Ready { short, .. } = &mut clip else { unreachable!() };
+            *short = Some(early(stopped));
+            let text = "8.00 MB. The video may be damaged. Open Sub20 to see it.";
+            assert_eq!(said(&[clip]), (title.into(), text.into()));
+        }
     }
 
     #[test]

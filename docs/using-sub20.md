@@ -37,7 +37,9 @@ compressed and what it shrank to.
 the original was, under the original's name or the one you gave it, and moves
 the original to the Recycle Bin (the Trash on Linux) so it can be put back.
 The result is saved before the original is moved, so a failure never loses
-either. Watched folders always save beside the original.
+either. If the video turns out to end early, or its picture or sound stops
+before the end, the original stays where it is and the result is saved beside
+it. Watched folders always save beside the original.
 
 ## Options
 

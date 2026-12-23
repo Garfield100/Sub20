@@ -299,6 +299,12 @@ fn keyframe_interval(args: &EncodeArgs) -> u32 {
 /// then they are summed at full volume: `amix` would otherwise divide each by
 /// the number of tracks, and the game would come out quieter than it was.
 /// The limiter catches the peaks the sum pushes over full scale.
+///
+/// `amix` joins what each track holds and takes no notice of when it plays, so
+/// `aresample` first fills a late start and any hole with silence. It leaves a
+/// sound within 0.1 s of its time alone.
+/// shortcut: it makes a late start's silence in one piece (1.6 GB for a track an
+/// hour late), delay the track another way if a real recording needs it.
 fn audio_input(args: &EncodeArgs, required: bool) -> Vec<String> {
     let tracks = args.info.sound_tracks();
     if !args.options.mix_audio || tracks.len() < 2 {
@@ -307,7 +313,7 @@ fn audio_input(args: &EncodeArgs, required: bool) -> Vec<String> {
     }
     let mut graph = String::new();
     for i in &tracks {
-        graph.push_str(&format!("[0:a:{i}]aformat=channel_layouts=stereo[a{i}];"));
+        graph.push_str(&format!("[0:a:{i}]aresample=async=1:first_pts=0,aformat=channel_layouts=stereo[a{i}];"));
     }
     for i in &tracks {
         graph.push_str(&format!("[a{i}]"));
@@ -692,8 +698,8 @@ mod tests {
     fn separate_game_and_mic_tracks_are_mixed() {
         let recording = MediaInfo { audio_tracks: 2, ..source() };
         let cmd = render(&recording, None, &EncodeOptions::default(), "libx264", Pass::Single);
-        let graph = "-filter_complex [0:a:0]aformat=channel_layouts=stereo[a0];\
-                     [0:a:1]aformat=channel_layouts=stereo[a1];\
+        let graph = "-filter_complex [0:a:0]aresample=async=1:first_pts=0,aformat=channel_layouts=stereo[a0];\
+                     [0:a:1]aresample=async=1:first_pts=0,aformat=channel_layouts=stereo[a1];\
                      [a0][a1]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mix] \
                      -map [mix] -c:a aac -b:a 128k";
         assert!(cmd.contains(graph), "{cmd}");

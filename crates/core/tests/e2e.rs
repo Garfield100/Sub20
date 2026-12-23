@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use sub20_core::encoders::{self, Codec};
 use sub20_core::ffmpeg::{self, Tools};
-use sub20_core::job::{AudioChoice, Container, Effort, EncodeOptions, JobEvent, JobSpec, Origin, Trim};
+use sub20_core::job::{AudioChoice, Container, Effort, EncodeOptions, JobEvent, JobSpec, Origin, Stopped, Track, Trim};
 use sub20_core::settings::{Existing, Originals};
 use sub20_core::watch::{Arrival, Watcher};
 use sub20_core::{plan, probe, thumbs, Engine};
@@ -66,18 +66,23 @@ async fn make_source(tools: &Tools, path: &Path, seconds: u32, size: &str) {
     assert!(out.ok, "could not make the test video: {}", out.stderr);
 }
 
+/// An engine whose bin is a folder of the test's own, never the system's.
+fn engine_at(root: &Path, sink: impl Fn(JobEvent) + Send + Sync + 'static) -> Engine {
+    let bin = root.join("bin");
+    let to_bin = move |file: &Path| {
+        std::fs::create_dir_all(&bin)?;
+        std::fs::rename(file, bin.join(file.file_name().unwrap()))
+    };
+    Engine::with_bin(&root.join("data"), &root.join("work"), Vec::new(), Arc::new(sink), Box::new(to_bin))
+}
+
 async fn bench() -> Option<Bench> {
     let tools = tools()?;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
     let events = Arc::new(Events::default());
     let sink = events.clone();
-    let engine = Engine::new(
-        &root.join("data"),
-        &root.join("work"),
-        Vec::new(),
-        Arc::new(move |event: JobEvent| sink.0.lock().unwrap().push(event)),
-    );
+    let engine = engine_at(&root, move |event| sink.0.lock().unwrap().push(event));
     Some(Bench { _dir: dir, root, engine, events, tools })
 }
 
@@ -950,6 +955,76 @@ async fn a_microphone_on_its_own_track_is_mixed_in() {
     assert!(loudest < -60.0, "only the silent first track should be kept, loudest sample {loudest} dB");
 }
 
+/// When the one second of sound in a file's track `track` begins and ends, in seconds.
+async fn heard_at(tools: &Tools, path: &Path, track: usize) -> (f64, f64) {
+    let mut cmd = tools.ffmpeg();
+    // Silence for every moment the track has none, or `silencedetect` counts only what is there.
+    cmd.args(["-hide_banner", "-i"]).arg(path).args(["-map", &format!("0:a:{track}")]).args([
+        "-af",
+        "aresample=async=1:first_pts=0,silencedetect=n=-40dB:d=0.3",
+        "-f",
+        "null",
+        "-",
+    ]);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap().stderr;
+    let times = |label: &str| -> Vec<f64> {
+        out.lines().filter_map(|l| l.split_once(label)?.1.split_whitespace().next()?.parse().ok()).collect()
+    };
+    // Silence, the sound, silence again.
+    let (starts, ends) = (times("silence_start: "), times("silence_end: "));
+    assert!(starts.len() == 2 && !ends.is_empty(), "one sound in the middle: {starts:?}, {ends:?}");
+    (ends[0], starts[1])
+}
+
+/// `amix` joins what each track holds, whenever it was meant to play: a track
+/// that started 3 s in, or had a 3 s hole, came out 3 s early.
+#[tokio::test(flavor = "multi_thread")]
+async fn mixed_tracks_keep_their_time() {
+    let Some(b) = bench().await else { return };
+    // Both have a silent first track and a second with one beep: in `late` it
+    // starts 3 s in, in `hole` it has no packets from 3 to 6 s.
+    let make = |inputs: [&str; 2], out: &str| {
+        let mut cmd = b.tools.ffmpeg();
+        cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12"])
+            .args(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000:d=12"])
+            .args(["-itsoffset", inputs[0], "-f", "lavfi", "-i", inputs[1]])
+            .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+            .args(["-pix_fmt", "yuv420p", "-c:a", "aac"])
+            .arg(b.root.join(out));
+        cmd
+    };
+    let mut punch = b.tools.ffmpeg();
+    punch
+        .args(["-y", "-loglevel", "error", "-i"])
+        .arg(b.root.join("whole.mkv"))
+        .args(["-map", "0", "-c", "copy", "-bsf:a:1", "noise=drop='between(pts*tb,3,6)'"])
+        .arg(b.root.join("hole.mkv"));
+    for mut cmd in [
+        make(["3", "aevalsrc='0.5*sin(2*PI*880*t)*between(t,2,3)':s=48000:d=9"], "late.mp4"),
+        make(["0", "aevalsrc='0.5*sin(2*PI*880*t)*between(t,8,9)':s=48000:d=12"], "whole.mkv"),
+        punch,
+    ] {
+        let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+        assert!(out.ok, "could not make the clip: {}", out.stderr);
+    }
+
+    let options = EncodeOptions { target_mb: 2.0, encoder: Some("libx264".into()), ..Default::default() };
+    let near = |(from, to): (f64, f64), at: f64| (from - at).abs() < 0.1 && (to - at - 1.0).abs() < 0.1;
+    for (name, at) in [("late.mp4", 5.0), ("hole.mkv", 8.0)] {
+        let input = b.root.join(name);
+        let source = heard_at(&b.tools, &input, 1).await;
+        assert!(near(source, at), "{name}: the source's beep is at {at} s: {source:?}");
+        for trim in [None, Some(Trim { start: 1.0, end: 11.0 })] {
+            let at = at - trim.map_or(0.0, |t| t.start);
+            let job = JobSpec { trim, ..spec(&input, options.clone()) };
+            let (_, done) = b.engine.submit_and_wait(job);
+            let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}: {e}"));
+            let heard = heard_at(&b.tools, &result.output, 0).await;
+            assert!(near(heard, at), "{name}, trim {trim:?}: the beep belongs at {at} s: {heard:?}");
+        }
+    }
+}
+
 /// A MOV with two tones on two tracks, of which FFmpeg has no decoder for
 /// those in `unreadable`: made as AAC, then renamed to `apac`, a spatial
 /// format of Apple's.
@@ -1148,14 +1223,17 @@ async fn folder_watch_compresses_new_files_and_moves_originals() {
     assert!(!watcher.status().running);
 }
 
-/// "Delete them" never bins an original whose result holds less than it did.
+/// "Delete them" never bins an original whose result holds less than it did,
+/// and still bins the others.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_watch_keeps_an_original_that_ends_early() {
+async fn the_watch_keeps_an_original_that_gave_out() {
     let Some(b) = bench().await else { return };
     let inbox = b.root.join("inbox");
     std::fs::create_dir_all(&inbox).unwrap();
-    let clip = inbox.join("clip.mp4");
-    make_truncated(&b.tools, &clip, 10, 0.5).await;
+    make_truncated(&b.tools, &inbox.join("cut.mp4"), 10, 0.5).await;
+    make_uneven(&b.tools, &inbox.join("dead.mp4"), 10, 10).await;
+    kill_track(&b.tools, &inbox.join("dead.mp4"), "v", 5.0).await;
+    make_uneven(&b.tools, &inbox.join("healthy.mp4"), 6, 9).await;
     b.engine
         .settings()
         .update(|s| {
@@ -1171,12 +1249,13 @@ async fn the_watch_keeps_an_original_that_ends_early() {
     let watcher = Watcher::new(b.engine.clone(), &b.root.join("data"), Arc::new(|_| {}));
     watcher.reload();
     let deadline = Instant::now() + Duration::from_secs(180);
-    while watcher.status().done + watcher.status().failed == 0 && Instant::now() < deadline {
+    while watcher.status().done + watcher.status().failed < 3 && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(watcher.status().done, 1, "{:?}", watcher.status());
-    assert!(b.engine.history().list()[0].result.short_of.is_some());
-    assert!(clip.exists(), "the original was put in the bin");
+    assert_eq!(watcher.status().done, 3, "{:?}", watcher.status());
+    assert!(inbox.join("cut.mp4").exists(), "an original that ends early was put in the bin");
+    assert!(inbox.join("dead.mp4").exists(), "an original whose picture died was put in the bin");
+    assert!(b.root.join("bin").join("healthy.mp4").exists(), "a healthy original stayed");
     b.engine.settings().update(|s| s.watch.enabled = false).unwrap();
     watcher.reload();
 }
@@ -1531,17 +1610,12 @@ async fn a_source_moved_away_while_waiting_in_line_is_named() {
 async fn bench_with(when_started: impl Fn(&Path) + Send + Sync + 'static) -> Option<Bench> {
     let mut b = bench().await?;
     let (sink, root) = (b.events.clone(), b.root.clone());
-    b.engine = Engine::new(
-        &root.join("data"),
-        &root.join("work"),
-        Vec::new(),
-        Arc::new(move |event: JobEvent| {
-            if matches!(event, JobEvent::Started { .. }) {
-                when_started(&root);
-            }
-            sink.0.lock().unwrap().push(event);
-        }),
-    );
+    b.engine = engine_at(&b.root, move |event| {
+        if matches!(event, JobEvent::Started { .. }) {
+            when_started(&root);
+        }
+        sink.0.lock().unwrap().push(event);
+    });
     Some(b)
 }
 
@@ -1609,7 +1683,12 @@ async fn make_truncated(tools: &Tools, path: &Path, seconds: u32, part: f64) {
     let whole = path.with_extension("whole.mp4");
     make_source(tools, &whole, seconds, "640x360").await;
     let mut cmd = tools.ffmpeg();
-    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&whole).args(["-c", "copy", "-movflags", "+faststart"]).arg(path);
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&whole).args(["-c", "copy", "-movflags", "+faststart"]);
+    // A MOV also gets a timecode track, whose one packet spans the clip.
+    if path.extension().is_some_and(|e| e == "mov") {
+        cmd.args(["-timecode", "00:00:00:00"]);
+    }
+    cmd.arg(path);
     let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
     assert!(out.ok, "{}", out.stderr);
     std::fs::remove_file(&whole).unwrap();
@@ -1620,6 +1699,14 @@ async fn make_truncated(tools: &Tools, path: &Path, seconds: u32, part: f64) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_source_that_ends_early_is_never_replaced() {
     let Some(b) = bench().await else { return };
+    let recording = b.root.join("recording.mov");
+    make_truncated(&b.tools, &recording, 10, 0.55).await;
+    let job = JobSpec { replace_original: true, ..spec(&recording, on_the_cpu()) };
+    let (_, done) = b.engine.submit_and_wait(job);
+    let result = done.await.unwrap().expect("what can be read is saved");
+    assert!(recording.exists() && !result.replaced_original, "its timecode hides that it was cut off");
+    assert_eq!((result.short_of, result.stopped), (Some(10.0), None));
+
     let input = b.root.join("clip.mp4");
     make_truncated(&b.tools, &input, 10, 0.5).await;
     let before = std::fs::read(&input).unwrap();
@@ -1630,7 +1717,7 @@ async fn a_source_that_ends_early_is_never_replaced() {
     assert!(std::fs::read(&input).is_ok_and(|now| now == before), "the original stays where it was");
     assert!(!result.replaced_original);
     assert_eq!(result.output, b.root.join("clip-20mb.mp4"));
-    assert_eq!(result.short_of, Some(10.0));
+    assert_eq!((result.short_of, result.stopped), (Some(10.0), None));
     let length = probe::probe(&b.tools, &result.output).await.unwrap().duration;
     assert!(length < 7.0, "{length}");
     assert!((result.duration - length).abs() < 0.2, "says {}, is {length}", result.duration);
@@ -1641,6 +1728,197 @@ async fn a_source_that_ends_early_is_never_replaced() {
     let error = done.await.unwrap().unwrap_err();
     assert!(error.starts_with("clip.mp4 couldn't be read as a video"), "{error}");
     no_leftovers(&b.root);
+}
+
+/// A clip whose picture and sound have lengths of their own.
+async fn make_uneven(tools: &Tools, path: &Path, picture: u32, sound: u32) {
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", &format!("testsrc2=s=640x360:r=30:d={picture}")])
+        .args(["-f", "lavfi", "-i", &format!("sine=frequency=440:duration={sound}")])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac"]);
+    let out = ffmpeg::run(cmd.arg(path), Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+}
+
+/// Zeroes one track's data from `from` seconds on. The index still lists it.
+async fn kill_track(tools: &Tools, path: &Path, track: &str, from: f64) {
+    let mut cmd = tools.ffprobe();
+    cmd.args(["-v", "error", "-select_streams", track, "-show_entries", "packet=pts_time,size,pos", "-of", "csv=p=0"]);
+    let out = ffmpeg::run(cmd.arg(path), Duration::from_secs(30)).await.unwrap();
+    let mut bytes = std::fs::read(path).unwrap();
+    for line in out.stdout.lines() {
+        let mut fields = line.split(',');
+        let (at, size, pos) = (fields.next().unwrap(), fields.next().unwrap(), fields.next().unwrap());
+        if at.parse::<f64>().unwrap() >= from {
+            let (pos, size): (usize, usize) = (pos.parse().unwrap(), size.parse().unwrap());
+            bytes[pos..pos + size].fill(0);
+        }
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// Copies `from` as a recorder that writes a frame only when the screen
+/// changes would: nothing new from 5 s on, the last frame held for 7 s.
+async fn make_held(tools: &Tools, from: &Path, path: &Path) {
+    let mut cmd = tools.ffmpeg();
+    let hold = "noise=drop=gte(pts*tb\\,5),setts=duration=if(gte(PTS*TB\\,4.96)\\,7/TB\\,DURATION)";
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(from).args(["-c", "copy", "-bsf:v", hold]).arg(path);
+    let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+}
+
+/// Twelve seconds of sound over a picture that stands still from 5 s to two
+/// last frames at the end.
+async fn make_still(tools: &Tools, path: &Path) {
+    let mut cmd = tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=12"])
+        .args(["-vf", "select='lt(t,5)+gte(t,11.9)'", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac"]);
+    let out = ffmpeg::run(cmd.arg(path), Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+}
+
+/// libx264 by name, so every machine runs the same encode.
+fn on_the_cpu() -> EncodeOptions {
+    EncodeOptions { encoder: Some("libx264".into()), ..EncodeOptions::default() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_track_that_dies_under_the_other_never_costs_the_original() {
+    let Some(b) = bench().await else { return };
+    for (name, killed, track) in [("picture", "v", Track::Picture), ("sound", "a", Track::Sound)] {
+        let input = b.root.join(format!("{name}.mp4"));
+        make_uneven(&b.tools, &input, 12, 12).await;
+        kill_track(&b.tools, &input, killed, 5.0).await;
+        let before = std::fs::read(&input).unwrap();
+
+        let job = JobSpec { replace_original: true, ..spec(&input, on_the_cpu()) };
+        let (_, done) = b.engine.submit_and_wait(job);
+        let result = done.await.unwrap().expect("what can be read is saved");
+        assert!(std::fs::read(&input).is_ok_and(|now| now == before), "{name}: the original stays where it was");
+        assert!(!result.replaced_original, "{name}");
+        assert_eq!(result.output, b.root.join(format!("{name}-20mb.mp4")));
+        assert_eq!((result.short_of, result.duration), (Some(12.0), 12.0), "{name}: the file is as long as planned");
+        let stopped = result.stopped.unwrap_or_else(|| panic!("{name}: not said"));
+        assert_eq!(stopped.track, track);
+        assert!((stopped.at - 5.0).abs() < 0.1, "{name}: {}", stopped.at);
+    }
+    assert!(!b.root.join("bin").exists());
+    no_leftovers(&b.root);
+}
+
+/// A result can come out with no picture at all. MKV and fragmented MP4 then
+/// have an empty track, which FFprobe says is as long as the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_without_its_picture_never_costs_the_original() {
+    let Some(b) = bench().await else { return };
+    // Six seconds of picture, then none that can be read: a trim from there on has only sound.
+    let dead = b.root.join("dead.mp4");
+    make_uneven(&b.tools, &dead, 12, 12).await;
+    let mut cmd = b.tools.ffmpeg();
+    cmd.args(["-y", "-loglevel", "error", "-i"]).arg(&dead).args(["-c:v", "libx264", "-g", "9999", "-c:a", "copy"]);
+    let one_keyframe = b.root.join("one-keyframe.mp4");
+    let out = ffmpeg::run(cmd.arg(&one_keyframe), Duration::from_secs(60)).await.unwrap();
+    assert!(out.ok, "{}", out.stderr);
+    kill_track(&b.tools, &one_keyframe, "v", 5.0).await;
+    let held = b.root.join("held.mp4");
+    make_held(&b.tools, &dead, &held).await;
+    // FLV can't say that a frame is held: its next one is only at 11.9 s.
+    let still = b.root.join("still.flv");
+    make_still(&b.tools, &still).await;
+
+    let mkv = EncodeOptions { container: Container::Mkv, ..on_the_cpu() };
+    let fragmented = EncodeOptions { fast_finalize: true, ..on_the_cpu() };
+    // Half a second is the shortest trim the window allows.
+    for (what, input, options, end) in [
+        ("dead, MP4", &one_keyframe, on_the_cpu(), 11.0),
+        ("dead, half a second", &one_keyframe, on_the_cpu(), 6.5),
+        ("dead, MKV", &one_keyframe, mkv.clone(), 11.0),
+        ("dead, fragmented MP4", &one_keyframe, fragmented, 11.0),
+        ("inside a held frame, MP4", &held, on_the_cpu(), 11.0),
+        ("inside a held frame, half a second", &held, on_the_cpu(), 6.5),
+        ("inside a held frame, MKV", &held, mkv, 11.0),
+        ("inside a held frame, from FLV", &still, on_the_cpu(), 11.0),
+    ] {
+        let trim = Some(Trim { start: 6.0, end });
+        let job = JobSpec { replace_original: true, trim, ..spec(input, options) };
+        let (_, done) = b.engine.submit_and_wait(job);
+        let result = done.await.unwrap().unwrap_or_else(|e| panic!("{what}: {e}"));
+        // FFmpeg 6.1 repeats a frame until the still's next one, where 9.0 leaves the picture out.
+        if input == &still {
+            let mut cmd = b.tools.ffprobe();
+            cmd.args(["-v", "error", "-count_packets", "-select_streams", "v", "-of", "csv=p=0"])
+                .args(["-show_entries", "stream=nb_read_packets"])
+                .arg(&result.output);
+            let counted = ffmpeg::run(&mut cmd, Duration::from_secs(30)).await.unwrap().stdout;
+            if counted.trim().parse::<u32>().is_ok_and(|pictures| pictures > 0) {
+                assert_eq!(result.short_of, None, "{what}: {counted}");
+                continue;
+            }
+        }
+        assert!(input.exists() && !result.replaced_original, "{what}: the original stays");
+        assert_eq!(result.short_of, Some(end - 6.0), "{what}");
+        assert_eq!(result.stopped, Some(Stopped { track: Track::Picture, at: 0.0 }), "{what}");
+    }
+}
+
+/// The other way round: nothing is missing from these, so nothing is said and
+/// Replace works, though a track ends long before the length the file states.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_track_that_simply_ends_first_is_healthy() {
+    let Some(b) = bench().await else { return };
+    let muted = EncodeOptions { audio: AudioChoice::None, ..on_the_cpu() };
+    let sound_only = EncodeOptions { audio_only: true, ..on_the_cpu() };
+    let copied_to = |name: &'static str, from: &'static str| {
+        let (tools, root) = (b.tools.clone(), b.root.clone());
+        async move {
+            let mut cmd = tools.ffmpeg();
+            cmd.args(["-y", "-loglevel", "error", "-i"]).arg(root.join(from)).args(["-c", "copy"]).arg(root.join(name));
+            assert!(ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap().ok);
+        }
+    };
+    make_uneven(&b.tools, &b.root.join("picture-first.mp4"), 8, 12).await;
+    make_uneven(&b.tools, &b.root.join("sound-first.mp4"), 12, 8).await;
+    // FLV states no length for a track, and Matroska states it in a tag.
+    copied_to("unstated.flv", "picture-first.mp4").await;
+    copied_to("tagged.mkv", "picture-first.mp4").await;
+    copied_to("muted.mp4", "picture-first.mp4").await;
+    copied_to("sound-only.mp4", "sound-first.mp4").await;
+    make_held(&b.tools, &b.root.join("picture-first.mp4"), &b.root.join("held.mp4")).await;
+    // libx264's result of this one states its picture 7 s short.
+    make_still(&b.tools, &b.root.join("still.mp4")).await;
+    // A track that begins at 5 s, for a trim that ends before it.
+    for (name, on_time, late, maps) in [
+        ("late-sound.mp4", "picture-first.mp4", "sound-first.mp4", ["0:v", "1:a"]),
+        ("late-picture.mp4", "sound-first.mp4", "picture-first.mp4", ["0:a", "1:v"]),
+    ] {
+        let mut cmd = b.tools.ffmpeg();
+        cmd.args(["-y", "-loglevel", "error", "-i"]).arg(b.root.join(on_time)).args(["-itsoffset", "5", "-i"]);
+        cmd.arg(b.root.join(late)).args(["-map", maps[0], "-map", maps[1], "-c", "copy"]).arg(b.root.join(name));
+        let out = ffmpeg::run(&mut cmd, Duration::from_secs(60)).await.unwrap();
+        assert!(out.ok, "{}", out.stderr);
+    }
+
+    for (name, options, length) in [
+        ("picture-first.mp4", on_the_cpu(), 12.0),
+        ("sound-first.mp4", on_the_cpu(), 12.0),
+        ("unstated.flv", on_the_cpu(), 12.0),
+        ("tagged.mkv", on_the_cpu(), 12.0),
+        ("held.mp4", on_the_cpu(), 12.0),
+        ("still.mp4", on_the_cpu(), 12.0),
+        ("late-sound.mp4", on_the_cpu(), 4.0),
+        ("late-picture.mp4", on_the_cpu(), 4.0),
+        ("muted.mp4", muted, 8.0),
+        ("sound-only.mp4", sound_only, 8.0),
+    ] {
+        let trim = name.starts_with("late-").then_some(Trim { start: 0.0, end: length });
+        let job = JobSpec { replace_original: true, trim, ..spec(&b.root.join(name), options) };
+        let (_, done) = b.engine.submit_and_wait(job);
+        let result = done.await.unwrap().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!((result.short_of, result.stopped), (None, None), "{name}");
+        assert!((result.duration - length).abs() < 0.1, "{name}: says {}", result.duration);
+        assert!(result.replaced_original && b.root.join("bin").join(name).exists(), "{name}: Replace works");
+    }
 }
 
 /// On a clip of a few frames FFmpeg's own count of the time written can end at

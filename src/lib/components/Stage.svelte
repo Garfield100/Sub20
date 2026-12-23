@@ -206,12 +206,13 @@
     wantsSound && !clip.info.hasAudio && clip.info.unreadableAudio.length ? "Sub20 can't read this video's sound, so the result has none." : "",
   );
 
-  /** The source gave out before the end, so what was saved does too. */
-  const endsEarly = $derived(
-    clip.result?.shortOf
-      ? `The result ends ${span(clip.result.shortOf - clip.result.duration)} early. The video may be damaged. The original is kept.`
-      : "",
-  );
+  /** The source gave out before the end, so what was saved does too, or only its picture or its sound. */
+  const endsEarly = $derived.by(() => {
+    const { shortOf, stopped, duration } = clip.result ?? {};
+    if (!shortOf || !duration) return "";
+    const what = stopped ? `The ${stopped.track} stops ${span(duration - stopped.at)} before the end.` : `The result ends ${span(shortOf - duration)} early.`;
+    return `${what} The video may be damaged. The original is kept.`;
+  });
 
   const LOOK = {
     sharp: "Should look sharp",

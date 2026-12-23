@@ -5,10 +5,9 @@
 
 import { version } from "../../../package.json";
 import {
-  type Added, type Backend, type Bootstrap, type Capabilities, type Codec, type CompressRequest, type DropEvent, type EncodeOptions,
-  type EncoderStatus, type HistoryEntry, type JobEvent, type JobResult, type Report, type Settings, type WatchStatus,
+  type Added, type Backend, type Bootstrap, type Capabilities, type Codec, type CompressRequest, type DropEvent,
+  type EncoderStatus, type JobEvent, type JobResult, type Report, type Settings, type WatchStatus,
 } from "../types";
-import { DEFAULT_CQ } from "../cq";
 
 // Mediabunny and the encode path load with the first video, not the page.
 const media = () => import("./media");
@@ -17,6 +16,7 @@ import { codecFor, codecsHere, gpuMostShortSide, outputFps } from "./gpu";
 import { loadPlanner } from "./planner";
 import { clearResults } from "./store";
 import { Results } from "./results";
+import { settingsFrom } from "./settings";
 
 const LITE: Capabilities = {
   watch: false, replace: false, files: false, encoders: false, ffmpeg: false, copyFile: false, dragOut: false,
@@ -24,32 +24,6 @@ const LITE: Capabilities = {
   // Phones and tablets hand a file straight to the Discord app. A computer
   // downloads it instead, and the file drags into Discord from there.
   share: matchMedia("(pointer: coarse)").matches && typeof navigator.canShare === "function" && navigator.canShare({ files: [new File([], "x.mp4", { type: "video/mp4" })] }),
-};
-
-const OPTIONS: EncodeOptions = {
-  targetMb: 20, videoKbps: null, cq: null, cqValue: DEFAULT_CQ, codec: "h264", encoder: null, audio: "aac", audioKbps: 128, effort: "p4", tune: "hq",
-  container: "mp4", autoResolution: true, minAutoHeight: 240, maxShortSide: null, maxWidth: null, maxHeight: null,
-  maxFps: null, audioOnly: false, fastFinalize: false, hardwareDecode: false, mixAudio: true,
-};
-
-const SETTINGS: Settings = {
-  profiles: [{ name: "Everyday", options: OPTIONS }],
-  defaultProfile: "Everyday",
-  sizes: [10, 20, 50, 100],
-  disabledEncoders: [],
-  outputMode: "sameFolder",
-  outputFolder: null,
-  historyEnabled: false,
-  historyKeepDays: 0,
-  parallelJobs: 1,
-  ffmpegFolder: null,
-  checkUpdates: false,
-  lastOptions: null,
-  watch: {
-    enabled: false, folder: null, profile: null, outputMode: "sameFolder", outputFolder: null, originals: "keep",
-    existing: "newOnly", recursive: false, stableSeconds: 5, pollSeconds: 5, notify: false, compress: false, keepWatching: false,
-    startAtSignIn: false,
-  },
 };
 
 /** The browser's own encoders, named so \`engineOf\` says "GPU" or "CPU". */
@@ -65,7 +39,6 @@ const urls = new Map<string, string>();
 const listeners = new Set<(event: JobEvent) => void>();
 const opened = new Set<(paths: string[]) => void>();
 let next = 1;
-let history: HistoryEntry[] = [];
 
 function emit(event: JobEvent) {
   for (const listener of listeners) listener(event);
@@ -96,12 +69,11 @@ function urlOf(path: string): string {
 
 function loadSettings(): Settings {
   try {
-    const saved = localStorage.getItem(STORE);
-    if (saved) return { ...SETTINGS, ...JSON.parse(saved), watch: SETTINGS.watch };
+    return settingsFrom(localStorage.getItem(STORE));
   } catch {
     // Private windows may refuse storage; the defaults will do.
+    return settingsFrom(null);
   }
-  return structuredClone(SETTINGS);
 }
 
 /** Why Sub20 Lite can't run in this browser, or null when it can. */
@@ -125,13 +97,15 @@ async function canvasUrl(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<s
 
 /** Frames at the given times, drawn `height` pixels tall. */
 async function* frames(path: string, times: number[], height: number) {
-  const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await media();
+  const { ALL_FORMATS, BlobSource, CanvasSink, Input, clockStart } = await media();
   const input = new Input({ source: new BlobSource(blobAt(path)), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) return;
     const sink = new CanvasSink(track, { height, fit: "contain" });
-    for await (const wrapped of sink.canvasesAtTimestamps(times)) {
+    // The sound can begin a moment before the picture; there, the first picture.
+    const [zero, first] = [await clockStart(input), await track.getFirstTimestamp()];
+    for await (const wrapped of sink.canvasesAtTimestamps(times.map((time) => Math.max(zero + time, first)))) {
       yield wrapped ? await canvasUrl(wrapped.canvas) : "";
     }
   } finally {
@@ -205,13 +179,12 @@ async function run(job: Job) {
       ? last.videoKbps
       : Math.max(0, Math.round((fitted.blob.size * 8) / 1000 / fitted.plan.duration - (fitted.audio ? plan.audioKbps : 0)));
     const result: JobResult = {
-      output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration, shortOf: null,
+      output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration, shortOf: null, stopped: null,
       width: fitted.plan.width, height: fitted.plan.height, videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
       encoder: fitted.hardware ? gpuName(codec) : cpuName(codec), hardware: fitted.hardware, fellBackFrom: null, attempts: fitted.attempts.length,
       elapsedSeconds: (performance.now() - began) / 1000, targetMb: request.options.targetMb, replacedOriginal: false,
     };
     for (const note of fitted.notes) emit({ type: "log", id, line: note });
-    history = [{ id, finishedAt: Date.now() / 1000, input: request.path, trimmed: plan.trimmed, origin: "manual", result }, ...history];
     emit({ type: "done", id, result });
   } catch (error) {
     if (job.stop.signal.aborted) emit({ type: "canceled", id });
@@ -394,13 +367,10 @@ export const webBackend: Backend = {
     return structuredClone(settings);
   },
   encoders: async () => report(),
-  historyList: async () => history,
-  historyRemove: async (id) => {
-    history = history.filter((entry) => entry.id !== id);
-  },
-  historyClear: async () => {
-    history = [];
-  },
+  // No History here: a finished clip stays in the list until it is removed.
+  historyList: async () => [],
+  historyRemove: async () => {},
+  historyClear: async () => {},
   watchStatus: async () => idle,
   watchDecide: async () => idle,
   watchPause: async () => idle,

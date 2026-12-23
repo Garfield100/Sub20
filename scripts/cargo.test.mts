@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { lock, targetDir, unlock } from "./cargo.mjs";
+import { builtElsewhere, lock, noteWorktree, targetDir, unlock } from "./cargo.mjs";
 
 test("a set CARGO_TARGET_DIR wins", () => {
   assert.equal(targetDir({ CARGO_TARGET_DIR: "X", LOCALAPPDATA: "L" }, "win32"), "X");
@@ -63,4 +63,12 @@ test("a lock over an hour old is taken over, even with a live pid", () => {
   utimesSync(held(dir), old, old);
   assert.ok(lock(dir, 0) >= 0);
   assert.equal(readFileSync(join(held(dir), "pid"), "utf8"), String(process.pid));
+});
+
+test("a folder another worktree built in last, or nobody is known to have, isn't trusted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sub20-lock-"));
+  assert.equal(builtElsewhere(dir, "A"), true);
+  noteWorktree(dir, "A");
+  assert.equal(builtElsewhere(dir, "A"), false);
+  assert.equal(builtElsewhere(dir, "B"), true);
 });

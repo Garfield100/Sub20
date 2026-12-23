@@ -35,7 +35,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   # The window on the mock backend, driven in the runner's own Chrome (headless).
-  # plan.wasm is built first, so ?lite and the mock-against-Rust planner spec run.
+  # plan.wasm is built first, so ?lite and the mock-against-Rust planner spec run, and FFmpeg is
+  # installed for the clips Lite's encode spec makes.
   window:
     name: Window (e2e)
     runs-on: ubuntu-24.04
@@ -51,6 +52,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/build-plan-wasm.mjs
+      - name: FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run e2e
 
   rust:
