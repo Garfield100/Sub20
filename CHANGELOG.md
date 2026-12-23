@@ -16,6 +16,9 @@ What changed in each release. The format follows
   none can, the job fails instead of saving an empty video.
 - When the disk is full, or the video or the results folder is gone, Sub20
   says so at once instead of trying again on the processor first.
+- With two or more sound tracks, one that starts late or has a gap is now
+  heard at the right time. It used to come out early. In Sub20 Lite, the
+  other tracks no longer stop when the first one ends.
 
 ## [0.9.7] - 2026-12-21
 

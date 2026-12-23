@@ -36,7 +36,7 @@ Mixing is on by default whenever a clip has two or more sound tracks. FFmpeg's `
 - **Cause, app:** `command::audio_input` (`crates/core/src/command.rs`).
 - **Cause, Lite:** `Feed.#read` in `src/lib/web/mix.ts` skips what comes before the start and never pads what comes after it. The mixer also runs only while the first track has samples.
 - **Fix, app, tried in plain FFmpeg:** `aresample=async=1:first_pts=0` before each track's `aformat`. Both clips came out right, whole (5.0 and 8.0 s) and trimmed by a second (4.0 and 7.0 s).
-- **How common:** unknown. All 114 recordings in the owner's NVIDIA folder have one track each. A microphone switched on mid-recording, or a recorder that writes nothing during silence, would do it. Nothing tells the user, and one track alone keeps its time.
+- **How common:** unknown. All 114 recordings in the owner's NVIDIA folder have one track each. A microphone switched on mid-recording, or a recorder that writes nothing during silence, would do it. Nothing tells the user. One track alone keeps its time in the app; in Lite it doesn't (found by P8-T1).
 
 ### 3. A picture that dies under its sound
 
