@@ -111,3 +111,18 @@ test("encoder selection honors explicit choices and disabled automatic choices",
   const explicit = options({ encoder: "h264_qsv" });
   assert.equal(selectedEncoder(report, explicit, new Set(["h264_qsv"]))?.name, "h264_qsv");
 });
+
+test("an encoder that doesn't work gives way to the CPU's, as in the engine", () => {
+  const broken = (name: string, codec: Codec = "h264"): EncoderStatus => ({ ...encoder(name, false, codec), state: "failed" });
+  const report = makeReport(broken("h264_qsv"), encoder("h264_nvenc", true), encoder("libx264", true));
+  const value = options({ encoder: "h264_qsv", cq: 25 });
+  assert.equal(selectedEncoder(report, value, new Set())?.name, "libx264", "the CPU's, not another card's");
+  assert.equal(cqAttempt(value, report, new Set()), 25, "the job tries it, so the window says so");
+  assert.equal(selectedEncoder(report, value, new Set(["libx264"]))?.name, "libx264", "switched off or not");
+  assert.equal(selectedEncoder(makeReport(broken("h264_qsv")), value, new Set()), null, "the job can't run");
+
+  const allOff = new Set(["h264_nvenc", "libx264"]);
+  assert.equal(selectedEncoder(report, options(), allOff)?.name, "libx264");
+  const av1 = makeReport(encoder("libaom-av1", false, "av1"), encoder("libsvtav1", false, "av1"));
+  assert.equal(selectedEncoder(av1, options({ codec: "av1" }), new Set())?.name, "libsvtav1");
+});

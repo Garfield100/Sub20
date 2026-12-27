@@ -1,4 +1,4 @@
-import type { EncodeOptions, EncoderStatus, Report } from "./types";
+import type { Codec, EncodeOptions, EncoderStatus, Report } from "./types";
 
 export const MIN_CQ = 1;
 export const MAX_CQ = 51;
@@ -20,16 +20,25 @@ export function demoSupportsCq(name: string): boolean {
   return DEMO_CQ_ENCODERS.has(name);
 }
 
-/** The encoder the options UI and plan text should describe. */
+/** Each codec's CPU encoder, which a job falls back on (`Codec::cpu_encoder` in Rust). */
+const CPU_ENCODER: Record<Codec, string> = { h264: "libx264", hevc: "libx265", av1: "libsvtav1" };
+
+/** The encoder a job will use, or null when none works. The same rule as `choose_encoder` in `engine.rs`. */
 export function selectedEncoder(
   report: Report | null,
   options: EncodeOptions,
   disabled: ReadonlySet<string>,
 ): EncoderStatus | null {
   const encoders = report?.encoders ?? [];
-  if (options.encoder) return encoders.find((encoder) => encoder.name === options.encoder) ?? null;
-  const working = encoders.filter((encoder) => encoder.codec === options.codec && encoder.state === "works");
-  return working.find((encoder) => !disabled.has(encoder.name)) ?? working[0] ?? null;
+  const working = encoders.filter((encoder) => encoder.state === "works");
+  const cpu = (codec: Codec) => working.find((encoder) => encoder.name === CPU_ENCODER[codec]) ?? null;
+  if (options.encoder) {
+    const picked = encoders.find((encoder) => encoder.name === options.encoder);
+    return picked?.state === "works" ? picked : cpu(picked?.codec ?? options.codec);
+  }
+  // libaom is never picked by itself (`NEVER_AUTOMATIC`).
+  return working.find((encoder) => encoder.codec === options.codec && !disabled.has(encoder.name) && encoder.name !== "libaom-av1")
+    ?? cpu(options.codec);
 }
 
 /** Fill defaults from older profiles and park CQ in modes that ignore it. */
