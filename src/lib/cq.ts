@@ -12,8 +12,7 @@ export function clampCq(value: number): number {
 
 /** The demo backend mirrors the desktop mapping; real reports carry Rust's answer. */
 const DEMO_CQ_ENCODERS: ReadonlySet<string> = new Set([
-  "libx264", "libx265", "libsvtav1", "libaom-av1",
-  "h264_nvenc", "hevc_nvenc", "av1_nvenc", "h264_vaapi", "hevc_vaapi",
+  "libx264", "libx265", "h264_nvenc", "hevc_nvenc", "h264_vaapi", "hevc_vaapi",
 ]);
 
 export function demoSupportsCq(name: string): boolean {

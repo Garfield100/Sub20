@@ -203,19 +203,10 @@ fn effort_flags(encoder: Encoder, options: &EncodeOptions) -> Vec<String> {
 
 /// Whether this encoder has a confirmed constant-quality mapping. Encoders
 /// without one stay on the normal bitrate path rather than guessing flags.
+/// AV1 has none: its encoders don't count quality from 1 to 51, so the same
+/// number would mean something else there.
 pub fn supports_cq(encoder: Encoder) -> bool {
-    matches!(
-        encoder.name,
-        "libx264"
-            | "libx265"
-            | "libsvtav1"
-            | "libaom-av1"
-            | "h264_nvenc"
-            | "hevc_nvenc"
-            | "av1_nvenc"
-            | "h264_vaapi"
-            | "hevc_vaapi"
-    )
+    matches!(encoder.name, "libx264" | "libx265" | "h264_nvenc" | "hevc_nvenc" | "h264_vaapi" | "hevc_vaapi")
 }
 
 /// Constant-quality flags for an encoder, or `None` when it has no confirmed
@@ -225,8 +216,7 @@ fn cq_flags(encoder: Encoder, quality: u32) -> Option<Vec<String>> {
     let s = |value: &str| value.to_string();
     let flags = match encoder.name {
         "libx264" | "libx265" => vec![s("-crf"), quality.to_string()],
-        "libsvtav1" | "libaom-av1" => vec![s("-crf"), quality.to_string(), s("-b:v"), s("0")],
-        "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" => {
+        "h264_nvenc" | "hevc_nvenc" => {
             vec![s("-rc"), s("vbr"), s("-cq"), quality.to_string(), s("-b:v"), s("0")]
         }
         "h264_vaapi" | "hevc_vaapi" => vec![s("-rc_mode"), s("CQP"), s("-qp"), quality.to_string()],
@@ -681,12 +671,13 @@ mod tests {
         let options =
             EncodeOptions { codec: Codec::Av1, container: Container::Mkv, cq: Some(35), ..Default::default() };
         let svt = render(&source(), None, &options, "libsvtav1", Pass::Single);
-        assert!(svt.contains(" -crf 35 -b:v 0 "), "{svt}");
-        assert!(!svt.contains("undershoot-pct"), "{svt}");
+        assert!(!svt.contains(" -crf ") && svt.contains("undershoot-pct"), "{svt}");
 
         assert!(supports_cq(find("libx264").unwrap()));
         assert!(!supports_cq(find("h264_qsv").unwrap()));
-        assert!(!supports_cq(find("av1_vaapi").unwrap()));
+        for encoder in crate::encoders::for_codec(Codec::Av1) {
+            assert!(!supports_cq(encoder), "{}", encoder.name);
+        }
     }
 
     #[cfg(target_os = "linux")]
