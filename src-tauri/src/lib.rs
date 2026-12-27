@@ -91,6 +91,17 @@ struct FfmpegStatus {
     problem: Option<String>,
 }
 
+/// `Engine::forget_tools` without its wait for the encoder test, which a slow
+/// FFmpeg can keep going for a minute. The first poll forgets the FFmpeg, so
+/// the next look finds the right one; the report goes once the test is over.
+async fn forget_tools(engine: &Engine) {
+    let engine = engine.clone();
+    let mut forgetting = Box::pin(async move { engine.forget_tools().await });
+    if tokio::time::timeout(Duration::ZERO, &mut forgetting).await.is_err() {
+        tauri::async_runtime::spawn(forgetting);
+    }
+}
+
 async fn ffmpeg_state(engine: &Engine) -> FfmpegStatus {
     let Ok(tools) = engine.tools() else {
         return FfmpegStatus { found: false, version: None, folder: None, problem: None };
@@ -102,7 +113,10 @@ async fn ffmpeg_state(engine: &Engine) -> FfmpegStatus {
         // why, and the next look starts afresh.
         Err(why) => {
             log::warn!("FFmpeg in {} did not start: {why}", folder.as_deref().unwrap_or(Path::new("?")).display());
-            engine.forget_tools().await;
+            // Unless another folder was chosen while this one was asked.
+            if engine.tools().is_ok_and(|now| now == tools) {
+                forget_tools(engine).await;
+            }
             FfmpegStatus { found: false, version: None, folder, problem: Some(why) }
         }
     }
@@ -112,7 +126,6 @@ async fn ffmpeg_state(engine: &Engine) -> FfmpegStatus {
 #[serde(rename_all = "camelCase")]
 struct Bootstrap {
     settings: Settings,
-    ffmpeg: FfmpegStatus,
     version: &'static str,
     opened_with: Vec<PathBuf>,
     /// Whether FFmpeg ships inside this build.
@@ -130,7 +143,9 @@ struct Bootstrap {
     bench: Vec<BenchClip>,
 }
 
-/// Everything the window needs when it opens.
+/// Everything the window needs to show itself. Whether FFmpeg runs isn't in
+/// it: that can take FFmpeg ten seconds to say, so the window asks once it
+/// is up (`ffmpeg_status`).
 #[tauri::command]
 async fn bootstrap(state: State<'_, AppState>) -> CommandResult<Bootstrap> {
     // From here on, opened videos, notice clicks and clips the watch
@@ -143,10 +158,19 @@ async fn bootstrap(state: State<'_, AppState>) -> CommandResult<Bootstrap> {
         WINDOW_READY.store(true, Ordering::SeqCst);
         (in_name_order(std::mem::take(&mut *waiting)), notice.take(), bench::load(&state.bench_file))
     };
-    Ok(Bootstrap {
+    Ok(first_look(&state, opened_with, notice, bench))
+}
+
+/// Not `async`, so it can't wait for FFmpeg.
+fn first_look(
+    state: &AppState,
+    opened_with: Vec<PathBuf>,
+    notice: Option<notify::Clicked>,
+    bench: Vec<BenchClip>,
+) -> Bootstrap {
+    Bootstrap {
         bench,
         settings: state.engine.settings().get(),
-        ffmpeg: ffmpeg_state(&state.engine).await,
         version: env!("CARGO_PKG_VERSION"),
         watched: state.watched.lock().expect("watched lock").list(),
         notice,
@@ -154,7 +178,7 @@ async fn bootstrap(state: State<'_, AppState>) -> CommandResult<Bootstrap> {
         bundled: bundled(),
         ffmpeg_notice: state.ffmpeg_notice.clone(),
         ffmpeg_offer: fetch::offer(),
-    })
+    }
 }
 
 #[tauri::command]
@@ -235,7 +259,7 @@ async fn download_ffmpeg(state: State<'_, AppState>, on_progress: Channel<Fetchi
     let _ = std::fs::remove_dir_all(&state.fetch_dir);
     drop(running);
     let notice = fetched?;
-    state.engine.forget_tools().await;
+    forget_tools(&state.engine).await;
     Ok(Fetched { ffmpeg: ffmpeg_state(&state.engine).await, notice })
 }
 
@@ -454,7 +478,7 @@ async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Set
     )?;
     let saved = state.engine.settings().set(settings).map_err(text)?;
     if saved.ffmpeg_folder != before.ffmpeg_folder {
-        state.engine.forget_tools().await;
+        forget_tools(&state.engine).await;
     }
     if saved.watch != before.watch
         || saved.profiles != before.profiles
@@ -494,8 +518,8 @@ async fn save_bench(state: State<'_, AppState>, clips: Vec<BenchClip>) -> Comman
 
 /// Clips the folder watch puts on the bench: saved with it first, so they
 /// wait there while there is no window, then sent to the window if there is
-/// one. Results Sub20 made are left out (a name typed for a result isn't
-/// one the watch recognises as its own).
+/// one. Results Sub20 made are left out (the watch knows one under a typed
+/// name only by its history entry).
 fn bench_arrivals(
     app: &AppHandle,
     file: &Path,
@@ -575,7 +599,7 @@ async fn watch_status(state: State<'_, AppState>) -> CommandResult<WatchStatus> 
     Ok(state.watcher.status())
 }
 
-/// Compress the clips that arrived while Sub20 was closed, or skip them.
+/// Compress the clips held for the question, or skip them.
 #[tauri::command]
 async fn watch_decide(state: State<'_, AppState>, compress: bool) -> CommandResult<WatchStatus> {
     state.watcher.decide(compress);
@@ -1567,6 +1591,71 @@ mod tests {
             panic!("the download fell over");
         });
         assert!(Fetch::start().is_some());
+    }
+
+    /// Runs where a script can stand in for FFmpeg: on Windows it has to be
+    /// an `ffmpeg.exe`.
+    #[tokio::test]
+    async fn the_first_look_asks_ffmpeg_nothing_and_no_answer_waits_for_the_encoder_test() {
+        if cfg!(windows) {
+            return;
+        }
+        // This FFmpeg notes that it was asked whether it runs, and doesn't;
+        // the encoder test's first question keeps it busy.
+        let dir = tempfile::tempdir().unwrap();
+        let script = "#!/bin/sh\ncd \"${0%/*}\"\ncase \"$*\" in\n*-version*) touch asked; exit 1;;\n*) touch testing; exec sleep 20;;\nesac\n";
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        for tool in ["ffmpeg", "ffprobe", "other/ffmpeg", "other/ffprobe"].map(|name| dir.path().join(name)) {
+            std::fs::write(&tool, script).unwrap();
+            #[cfg(unix)]
+            std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let data = dir.path().join("data");
+        let engine = Engine::new(&data, &dir.path().join("work"), Vec::new(), Arc::new(|_| {}));
+        let settings = Settings { ffmpeg_folder: Some(dir.path().to_path_buf()), ..Settings::default() };
+        engine.settings().set(settings).unwrap();
+        let state = AppState {
+            watcher: Arc::new(Watcher::new(engine.clone(), &data, Arc::new(|_| {}))),
+            engine: engine.clone(),
+            thumbs_dir: PathBuf::new(),
+            media: None,
+            results: Arc::default(),
+            update: Mutex::default(),
+            quitting: AtomicBool::new(false),
+            asking: AtomicBool::new(false),
+            crash_log: PathBuf::new(),
+            ffmpeg_notice: None,
+            fetched_ffmpeg: PathBuf::new(),
+            fetch_dir: PathBuf::new(),
+            picked: Mutex::default(),
+            watched: Arc::default(),
+            bench_file: PathBuf::new(),
+            installing: AtomicBool::new(false),
+            tray_record: PathBuf::new(),
+        };
+
+        let opened = vec![dir.path().join("clip.mp4")];
+        let first = first_look(&state, opened.clone(), None, Vec::new());
+        assert_eq!(first.settings.ffmpeg_folder.as_deref(), Some(dir.path()));
+        assert_eq!(first.opened_with, opened);
+        assert!(!dir.path().join("asked").exists(), "FFmpeg wasn't asked for the window's first look");
+
+        tokio::spawn(async move { engine.hardware(false).await.map(|_| ()) });
+        while !dir.path().join("testing").exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let soon = Duration::from_secs(4);
+        let answer = tokio::time::timeout(soon, ffmpeg_state(&state.engine)).await;
+        let answer = answer.expect("the answer doesn't wait for the encoder test");
+        assert!(dir.path().join("asked").exists() && !answer.found && answer.problem.is_some());
+
+        // Nor does saving another folder, and the next look is in that one.
+        assert_eq!(state.engine.tools().unwrap().ffmpeg, dir.path().join("ffmpeg"));
+        let settings = Settings { ffmpeg_folder: Some(other.clone()), ..Settings::default() };
+        state.engine.settings().set(settings).unwrap();
+        tokio::time::timeout(soon, forget_tools(&state.engine)).await.expect("nor does forgetting an FFmpeg");
+        assert_eq!(state.engine.tools().unwrap().ffmpeg, other.join("ffmpeg"));
     }
 
     /// A server that sends the start of a file, then nothing, as a connection

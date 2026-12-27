@@ -6,7 +6,7 @@ Numbers and where they come from:
 - Use only a clip from the game you post in, and only the figures of the clip you name. The table in the record gives them per clip; don't average across games.
 -->
 
-**Status:** a template, not a post. **When:** Tuesday 26 January 2027 in place of r/software, or Tuesday 16 February in place of r/discordapp. **One community only**; a second waits until this one has gone quiet.
+**Status:** a template, not a post. **When:** the week of 26 January 2027 in place of r/software, or Tuesday 16 February in place of r/discordapp. **One community only**; a second waits until this one has gone quiet.
 
 This one is a template, because which community comes first is yours to say: the games you play, where clips are shared. `[[OWNER]]` Fill in the game, one clip of yours from it, and the real figures for that clip from `docs/plans/record.md` or from running Sub20 on it now.
 

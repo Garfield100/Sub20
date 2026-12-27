@@ -55,16 +55,14 @@ New clips join the list by themselves, ready to trim. When Sub20 finds the NVIDI
 
 ## Install
 
-Take the file for your system from the [latest release](https://github.com/Y4dd/Sub20/releases/latest):
+Take the file for your system from the [latest release](https://github.com/Y4dd/Sub20/releases/latest). FFmpeg, which does the compressing, is built in. The smaller files with `without-FFmpeg` in their name are optional: they use the [FFmpeg](https://ffmpeg.org) on your computer, or offer to download it.
 
-| Your system | File |
+| Your system | The file that ends in |
 | --- | --- |
-| Windows (64-bit) | `Sub20_…_x64-setup.exe` |
-| Ubuntu, Debian, Mint | `Sub20_…_amd64.deb` |
-| Fedora, openSUSE | `Sub20-….x86_64.rpm` |
-| Other Linux | `Sub20_…_amd64.AppImage` |
-
-The smaller **Sub20 without FFmpeg** files use the [FFmpeg](https://ffmpeg.org) on your computer, or offer to download it.
+| Windows (64-bit) | `-setup.exe` |
+| Ubuntu, Debian, Mint | `.deb` |
+| Fedora, openSUSE | `.rpm` |
+| Other Linux | `.AppImage` |
 
 **Windows warns you the first time.** Sub20 isn't code-signed yet; [signing is planned](https://y4dd.github.io/Sub20/code-signing/). When you see "Windows protected your PC", click **More info**, then **Run anyway**.
 

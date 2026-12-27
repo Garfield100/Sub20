@@ -39,7 +39,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 - **T7:** neither the site nor the README says anything about metadata.
 - **The log too (follow-up, 2026-12-21):** FFmpeg prints the source's tags, the location among them, into the job's log. `ffmpeg::WithoutTags` takes them out where `run_ffmpeg` reads the lines, so Show log, Copy diagnostics and a failure's message are all covered; Copy diagnostics alone would be too late, since the window keeps the last 400 lines and can lose a list's heading. It keeps the few indented lines FFmpeg writes about the video itself (`Duration`, `Stream #` without its language, side data, the stream mapping, the formats two filters couldn't agree on) rather than naming what to drop, so a tag FFmpeg prints elsewhere is dropped too. Known limit, in a `shortcut:` comment: a tag whose name holds a line break or starts like one of those lines gets through. The file's name and folder stay. `crash.log` holds only panic messages, and the other FFmpeg runs print errors only. The test, `the_log_never_says_where_the_source_was_filmed`, reads the report of a job that works and one that fails, in MP4 and MKV.
 
-### P6-T2: A sound track FFmpeg can't decode doesn't stop the job [built 2026-12-21, manual check pending]
+### P6-T2: A sound track FFmpeg can't decode doesn't stop the job [done 2026-12-24, not tried on a real iPhone clip]
 **Depends on:** P6-T1. **Model:** Opus.
 
 **Reproduced:** a clip whose second track is `apple_apac` fails on the GPU and again on the CPU ("Decoding requested, but no decoder found for: apple_apac"), and nothing is saved. `probe.rs` counts every sound track, and `command::audio_input` mixes them all by default. The same clip works with the first track alone. iPhone 16 and newer are reported to record such a track by default; no real clip has been tried.
@@ -52,7 +52,7 @@ New features (Phase 7). Encoder tuning. Lite beyond T1 and T2's halves.
 
 **Test clip:** generate a MOV with two AAC tracks, then rename the second track's `mp4a` sample entry to `apac` and its `esds` box to `dapa`. FFprobe 9.0.2 then reads it as `apple_apac`. An older FFmpeg (CI) may name it differently; the test must hold there too.
 
-**Acceptance.** Automated: an e2e encode of that clip that lands with the first track heard, on the encoder it started with; Lite's half through its unit seam. Manual, must-pass only if the owner gets a clip: one iPhone 16 or newer video on default settings compresses with sound. **Blocks:** none.
+**Acceptance.** Automated: an e2e encode of that clip that lands with the first track heard, on the encoder it started with; Lite's half through its unit seam. Manual, must-pass only if the owner gets a clip: one iPhone 16 or newer video on default settings compresses with sound. No clip turned up, and the owner closed the check untried (2026-12-24). **Blocks:** none.
 
 **Built:**
 - **Found before planning, not retried after a failure.** `probe` leaves out the tracks FFmpeg can't decode, so the plan's count, its bitrates (a silent result gives the sound's share to the picture) and the window's facts are right before the job starts, no hardware fallback is spent, and a two-pass job doesn't lose its first pass. `engine.rs` is unchanged.

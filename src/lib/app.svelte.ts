@@ -179,7 +179,8 @@ class App {
   /** The profile the options were last loaded from. */
   profile = $state<string | null>(null);
   settings = $state<Settings | null>(null);
-  ffmpeg = $state<FfmpegStatus>({ found: true, version: null, folder: null, problem: null });
+  /** Null until FFmpeg has answered, which can take it ten seconds. */
+  ffmpeg = $state<FfmpegStatus | null>(null);
   report = $state.raw<Report | null>(null);
   sheet = $state<Sheet>(null);
   /** Files are being dragged over the window. */
@@ -246,11 +247,24 @@ class App {
     // watch benches in between isn't missed; they wait until the saved
     // bench is back.
     const early: string[][] = [];
-    let benched = (paths: string[]) => void early.push(paths);
+    let benched = (paths: string[]) => {
+      early.push(paths);
+      this.#keep(paths);
+    };
     await backend.onBenched((paths) => benched(paths));
+    await backend.onOpened((paths) => void this.add(paths));
+    await backend.onDrop((event) => {
+      if (event.type === "drop") {
+        this.dragging = false;
+        void this.add(event.paths);
+      } else {
+        this.dragging = event.type === "over";
+      }
+    });
     const boot = await backend.bootstrap();
+    this.#benchUnread = [...boot.bench, ...this.#benchUnread.filter((kept) => !boot.bench.some((clip) => clip.path === kept.path))];
+    this.#keep(boot.openedWith);
     this.settings = boot.settings;
-    this.ffmpeg = boot.ffmpeg;
     this.version = boot.version;
     this.bundled = boot.bundled;
     this.ffmpegNotice = boot.ffmpegNotice;
@@ -261,26 +275,15 @@ class App {
     if (boot.settings.lastOptions) this.#restore(boot.settings.lastOptions);
     this.#rememberOptions();
     await backend.onJob((event) => this.#onJob(event));
-    await backend.onOpened((paths) => void this.add(paths));
     await backend.onNotice((notice) => void this.openNotice(notice));
-    await backend.onDrop((event) => {
-      if (event.type === "drop") {
-        this.dragging = false;
-        void this.add(event.paths);
-      } else {
-        this.dragging = event.type === "over";
-      }
-    });
     this.ready = true;
-    if (boot.ffmpeg.found) void this.loadReport(false);
+    // Asked with the window up: it was blank until FFmpeg answered.
+    void this.checkFfmpeg();
     // The bench as it was left comes back first, then what Sub20 was opened
-    // with. Saving waits until it is back, or it would write over it.
-    const saved = new Map(boot.bench.map((clip) => [clip.path, clip]));
-    // Without taking the selection from a video opened while it comes back.
-    const restored = saved.size ? this.add([...saved.keys()], { saved, select: false }) : Promise.resolve();
+    // with, without taking the selection from a video opened meanwhile.
+    const restored = this.add(boot.bench.map((clip) => clip.path), { select: false });
     this.#keepBench();
     void restored.finally(() => {
-      this.#benchRestored = true;
       if (boot.openedWith.length) void this.add(boot.openedWith);
       // Clips the watch puts on the bench join without taking the selection.
       benched = (paths) => void this.add(paths, { select: false });
@@ -315,7 +318,7 @@ class App {
     }
   }
 
-  /** Compress the clips that arrived while Sub20 was closed, or skip them. */
+  /** Compress the clips held for the question, or skip them. */
   async decidePile(compress: boolean) {
     try {
       this.watch = await backend.watchDecide(compress);
@@ -337,6 +340,7 @@ class App {
    *  copy, rename and trim it like any other. */
   async openWatched(job: WatchedJob) {
     if (!job.result) return;
+    await this.#answered;
     let clip = this.clips.find((c) => c.path === job.input);
     if (!clip) {
       const [item] = await backend.addVideos([job.input]).catch(() => []);
@@ -344,10 +348,7 @@ class App {
         this.notify(`${job.name} isn't where it was any more, so it can't be opened here. Copy still works.`);
         return;
       }
-      clip = new Clip(item.path, item.name, item.info);
-      this.clips.push(clip);
-      this.replan(clip, 0);
-      this.#queueThumbs(clip);
+      clip = this.#place(item, item.info);
     }
     clip.finish(job.result);
     clip.jobId = null;
@@ -443,6 +444,34 @@ class App {
     }
   }
 
+  #answer = () => {};
+  /** FFmpeg has answered once. Nothing is read before it has, so until then
+   *  there is no clip on the bench to compress. */
+  #answered = new Promise<void>((resolve) => (this.#answer = resolve));
+  #ffmpegAsked = 0;
+  /** The FFmpeg may be another one: its encoders are tested again once it runs. */
+  #retest = false;
+
+  /** Asks FFmpeg whether it runs. The last question's answer counts: an
+   *  earlier one can still be waiting on the folder used before. */
+  async checkFfmpeg(): Promise<boolean> {
+    const asked = ++this.#ffmpegAsked;
+    const ffmpeg = await backend.ffmpegStatus();
+    if (asked === this.#ffmpegAsked) this.#tookFfmpeg(ffmpeg);
+    return ffmpeg.found;
+  }
+
+  #tookFfmpeg(ffmpeg: FfmpegStatus) {
+    const missed = this.ffmpeg?.found === false;
+    this.ffmpeg = ffmpeg;
+    this.#answer();
+    if (!ffmpeg.found) return;
+    if (this.#retest || !this.report) void this.loadReport(this.#retest);
+    this.#retest = false;
+    // What couldn't be read without it.
+    if (missed) void this.add(this.#benchUnread.map((clip) => clip.path), { select: false });
+  }
+
   /** Downloads the offered FFmpeg, then gets the encoder report as a found FFmpeg would. */
   async downloadFfmpeg() {
     if (this.fetching) return;
@@ -450,10 +479,11 @@ class App {
     this.fetching = { stage: "downloading", fraction: 0, received: 0 };
     try {
       const fetched = await backend.downloadFfmpeg((progress) => (this.fetching = progress));
-      this.ffmpeg = fetched.ffmpeg;
+      this.#ffmpegAsked++; // An answer still on its way is about the FFmpeg before.
+      this.#retest = true;
+      this.#tookFfmpeg(fetched.ffmpeg);
       this.ffmpegNotice = fetched.notice;
-      if (fetched.ffmpeg.found) void this.loadReport(true);
-      else this.fetchError = "FFmpeg was installed but won't start. Install it yourself, or choose its folder.";
+      if (!fetched.ffmpeg.found) this.fetchError = "FFmpeg was installed but won't start. Install it yourself, or choose its folder.";
     } catch (error) {
       this.fetchError = String(error);
     } finally {
@@ -484,8 +514,6 @@ class App {
     this.profile = this.settings?.profiles.find((p) => JSON.stringify(normalizeOptions(p.options)) === same)?.name ?? null;
   }
 
-  /** The saved bench has been put back, so the bench may be saved. */
-  #benchRestored = $state(false);
   #benchTimer = 0;
   #benchSaving: Promise<void> = Promise.resolve();
 
@@ -494,12 +522,21 @@ class App {
     const now = this.clips
       .filter((clip) => clip.status !== "done")
       .map((clip) => ({ path: clip.path, trim: clip.trim, outputName: clip.outputName, leftOut: clip.leftOut }));
-    return [...now, ...this.#benchUnread.filter((kept) => !now.some((clip) => clip.path === kept.path))];
+    const paths = new Set(now.map((clip) => clip.path));
+    return [...now, ...this.#benchUnread.filter((kept) => !paths.has(kept.path))];
   }
 
-  /** Saved clips that couldn't be read this time (FFmpeg missing, say):
-   *  kept in every save, so a bad start doesn't empty the saved bench. */
-  #benchUnread: BenchClip[] = [];
+  /** What the bench is to get but hasn't: the saved bench and the videos
+   *  Sub20 was opened with, until each is read, and what arrives while no
+   *  FFmpeg has said it runs. In every save, so neither closing the window
+   *  early nor a bad start loses one. */
+  #benchUnread = $state.raw<BenchClip[]>([]);
+
+  #keep(paths: string[]) {
+    const known = new Set(this.#benchUnread.map((clip) => clip.path));
+    const more = paths.filter((path) => !known.has(path));
+    this.#benchUnread = [...this.#benchUnread, ...more.map((path) => ({ path, trim: null, outputName: null, leftOut: false }))];
+  }
 
   /** Keeps the unfinished clips for the next launch or the next window
    *  (plan 7's 7.13), a moment after the bench changes, one save at a time. */
@@ -508,7 +545,6 @@ class App {
     $effect.root(() => {
       $effect(() => {
         const clips = this.#benchNow;
-        if (!this.#benchRestored) return;
         window.clearTimeout(this.#benchTimer);
         this.#benchTimer = window.setTimeout(() => this.#saveBench(clips), 400);
       });
@@ -524,7 +560,7 @@ class App {
 
   /** The window's own close button: the bench is saved before it goes. */
   async closeWindow() {
-    if (this.#benchRestored && backend.saveBench) {
+    if (backend.saveBench) {
       window.clearTimeout(this.#benchTimer);
       await this.#saveBench(this.#benchNow);
     }
@@ -583,56 +619,48 @@ class App {
    *  subfolders); then the files are read six at a time, and each joins the
    *  list once it and every file before it are read, so the list fills in
    *  name order while the rest are still being read. `select: false` leaves
-   *  the selection alone unless nothing is selected; `saved` puts back what
-   *  a saved bench kept. */
-  async add(paths: string[], { select = true, saved }: { select?: boolean; saved?: Map<string, BenchClip> } = {}) {
+   *  the selection alone unless nothing is selected. A clip the saved bench
+   *  had gets back what was kept with it. */
+  async add(paths: string[], { select = true }: { select?: boolean } = {}) {
     if (!paths.length) return;
     this.#adding++;
-    const rejected: string[] = [];
+    const refused: Added[] = [];
     let failure: unknown = null;
     let first = true;
-    // Saved clips nobody could read yet; a file that was read and refused
-    // leaves this, a read that threw doesn't.
-    const unread = new Set(saved ? paths : []);
+    // Not read, which says nothing about the file: these stay in `#benchUnread`.
+    const unread = new Set<string>();
     try {
       const found = await backend.findVideos(paths);
       if (found.capped) this.notify(`Added the first ${found.files.length} videos. Drop a smaller folder for the rest.`);
+      if (!this.ffmpeg?.found) {
+        this.#keep(found.files);
+        await this.#answered;
+      }
       const files = found.files.filter((path) => !this.clips.some((clip) => clip.path === path));
       const read: (Added[] | undefined)[] = new Array(files.length);
       let shown = 0;
       const take = (item: Added) => {
         if (!item.info) {
-          rejected.push(item.name);
+          refused.push(item);
           return;
         }
         if (this.clips.some((clip) => clip.path === item.path)) return;
-        const clip = new Clip(item.path, item.name, item.info);
-        const kept = saved?.get(item.path);
-        if (kept) {
-          // The file may have changed length since; a trim that no longer
-          // fits keeps all of it.
-          const trim = kept.trim;
-          if (trim && trim.start >= 0 && trim.end <= clip.duration + 0.05 && trim.end - trim.start >= MIN_KEEP) {
-            clip.start = trim.start;
-            clip.end = Math.min(trim.end, clip.duration);
-          }
-          clip.outputName = kept.outputName;
-          clip.leftOut = kept.leftOut;
-        }
-        this.clips.push(clip);
+        const clip = this.#place(item, item.info);
         if (first && (select || !this.selectedKey)) this.selectedKey = clip.key;
         first = false;
-        this.replan(clip, 0);
-        this.#queueThumbs(clip);
       };
       let next = 0;
       const reader = async () => {
         while (next < files.length) {
           const index = next++;
+          // Lite reads without FFmpeg.
+          const runs = this.ffmpeg?.found || !backend.can.ffmpeg;
+          if (!runs) this.#keep([files[index]]);
           try {
             read[index] = await backend.addVideos([files[index]]);
-            unread.delete(files[index]);
+            if (!runs && !read[index]![0]?.info) unread.add(files[index]);
           } catch (error) {
+            unread.add(files[index]);
             failure ??= error;
             read[index] = [];
           }
@@ -640,22 +668,55 @@ class App {
         }
       };
       await Promise.all(Array.from({ length: Math.min(ADD_AT_ONCE, files.length) }, reader));
+      // Refused, or did FFmpeg stop running meanwhile? A folder chosen in
+      // Settings is used before anyone has asked whether its FFmpeg runs.
+      if (backend.can.ffmpeg && refused.some((item) => !unread.has(item.path)) && !(await this.checkFfmpeg())) {
+        for (const { path } of refused) unread.add(path);
+        this.#keep(refused.map((item) => item.path));
+      }
+      // Only what was looked at: a saved bench can hold more than one search returns.
+      const over = new Set(found.files.filter((path) => !unread.has(path)));
+      this.#benchUnread = this.#benchUnread.filter((clip) => !over.has(clip.path));
     } catch (error) {
       failure ??= error;
     } finally {
       this.#adding--;
     }
-    if (saved) {
-      this.#benchUnread = [...unread]
-        .filter((path) => !this.clips.some((clip) => clip.path === path))
-        .flatMap((path) => saved.get(path) ?? []);
-    }
     if (failure) {
       this.notify(String(failure));
-      this.ffmpeg = await backend.ffmpegStatus();
+      await this.checkFfmpeg();
     }
+    const rejected = refused.filter((item) => !unread.has(item.path)).map((item) => item.name);
     if (rejected.length === 1) this.notify(`${rejected[0]} is not a video this app can read.`);
     else if (rejected.length > 1) this.notify(`${rejected.length} files are not videos this app can read.`);
+    // The empty bench says what FFmpeg needs; one with clips on it doesn't.
+    else if (unread.size && !failure && !this.ffmpeg?.found && this.clips.length)
+      this.notify("FFmpeg isn't running, so new videos can't be read yet. Settings says why.");
+  }
+
+  /** Puts a video that was read on the bench, with what the saved bench
+   *  kept for it, unless it got there meanwhile. */
+  #place(item: Added, info: MediaInfo): Clip {
+    const there = this.clips.find((clip) => clip.path === item.path);
+    if (there) return there;
+    const clip = new Clip(item.path, item.name, info);
+    const kept = this.#benchUnread.find((kept) => kept.path === item.path);
+    if (kept) {
+      // The file may have changed length since; a trim that no longer fits
+      // keeps all of it.
+      const trim = kept.trim;
+      if (trim && trim.start >= 0 && trim.end <= clip.duration + 0.05 && trim.end - trim.start >= MIN_KEEP) {
+        clip.start = trim.start;
+        clip.end = Math.min(trim.end, clip.duration);
+      }
+      clip.outputName = kept.outputName;
+      clip.leftOut = kept.leftOut;
+      this.#benchUnread = this.#benchUnread.filter((other) => other !== kept);
+    }
+    this.clips.push(clip);
+    this.replan(clip, 0);
+    this.#queueThumbs(clip);
+    return clip;
   }
 
   /** Filmstrips wait their turn, two at a time, the selected video's first:
@@ -896,7 +957,7 @@ class App {
         clip.status = "failed";
         clip.error = String(error);
       }
-      this.ffmpeg = await backend.ffmpegStatus();
+      await this.checkFfmpeg();
     }
   }
 
@@ -1005,8 +1066,8 @@ class App {
       this.settings = await backend.saveSettings(next);
       if (String(this.settings.disabledEncoders) !== String(disabledEncoders)) this.replanAll();
       if (this.settings.ffmpegFolder !== ffmpegFolder) {
-        this.ffmpeg = await backend.ffmpegStatus();
-        if (this.ffmpeg.found) void this.loadReport(true);
+        this.#retest = true;
+        void this.checkFfmpeg(); // The next save doesn't wait for its answer.
       }
     } catch (error) {
       this.notify(String(error));

@@ -88,7 +88,10 @@ export interface JobResult {
   sizeBytes: number;
   originalBytes: number;
   duration: number;
-  /** The length it was to have, when the source gave out clearly before it. The original is kept then. */
+  /**
+   * The length it was to have, when the source gave out clearly before it or the result has no picture at all. The original is kept then.
+   * Equal to `duration`, without `stopped`: the trim begins in a gap of the picture, so the result may begin with a later one.
+   */
   shortOf: number | null;
   /** Set with `shortOf` when the result is as long as planned and only one of its tracks gave out, `at` seconds in. */
   stopped: { track: "picture" | "sound"; at: number } | null;
@@ -209,7 +212,7 @@ export interface WatchStatus {
   /** Clips put on the bench since the app opened. */
   benched: number;
   problem: string | null;
-  /** Clips that arrived while Sub20 was closed, held for a question; 0 when none. */
+  /** Clips that arrived while Sub20 wasn't watching, or were there before, held for a question; 0 when none. */
   waiting: number;
   /** Paused for this session: set up, but not looking at the folder. */
   paused: boolean;
@@ -233,7 +236,6 @@ export interface FfmpegStatus {
 
 export interface Bootstrap {
   settings: Settings;
-  ffmpeg: FfmpegStatus;
   version: string;
   /** Videos the app was started with ("Open with Sub20"). */
   openedWith: string[];
@@ -407,7 +409,9 @@ export interface Backend {
   closeWindow(): Promise<void>;
   /** Calls back with whether the window is maximized, now and on each change. */
   onMaximized(handler: (maximized: boolean) => void): Promise<() => void>;
+  /** What the window needs to show itself. It never waits for FFmpeg. */
   bootstrap(): Promise<Bootstrap>;
+  /** Whether FFmpeg runs, asked of FFmpeg itself, so it can take ten seconds. */
   ffmpegStatus(): Promise<FfmpegStatus>;
   /** Downloads the offered FFmpeg, checks it against its pin and installs it. */
   downloadFfmpeg(onProgress: (progress: Fetching) => void): Promise<Fetched>;
@@ -431,7 +435,7 @@ export interface Backend {
   historyRemove(id: string): Promise<void>;
   historyClear(): Promise<void>;
   watchStatus(): Promise<WatchStatus>;
-  /** Compress the clips that arrived while Sub20 was closed, or skip them. */
+  /** Compress the clips held for the question, or skip them. */
   watchDecide(compress: boolean): Promise<WatchStatus>;
   /** Pause the watch until resumed or Sub20 starts again, or resume it. */
   watchPause(paused: boolean): Promise<WatchStatus>;

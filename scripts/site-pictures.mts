@@ -7,7 +7,7 @@
 // Look at what changed before committing it. The site's CSS cuts plan and done by position, and the words
 // beside the pictures and their alt texts repeat what they show. window and window-narrow are the first
 // frame of the hero's demo too: when one changes, record the demo again (scripts/demo/).
-// Not taken here: site/public/share.jpg, which is composed by hand, and empty.webp, which no page shows.
+// Not taken here: site/public/share.jpg, which is composed by hand.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Page } from "playwright-core";

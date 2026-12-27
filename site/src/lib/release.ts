@@ -54,7 +54,7 @@ export interface Cell { label: string; href: string; size: string | null }
 
 /** The file for a row in one of the two builds, or the releases page when there is none. */
 export function cell(release: Release | null, row: (typeof ROWS)[number], lean: boolean): Cell {
-  const asset = release?.assets.find((a) => row.file.test(a.name) && a.name.startsWith("Sub20-without-FFmpeg") === lean);
+  const asset = release?.assets.find((a) => row.file.test(a.name) && a.name.includes("without-FFmpeg") === lean);
   if (!asset) return { label: row.kind, href: RELEASES, size: null };
   return { label: row.kind, href: asset.url, size: `${Math.round(asset.bytes / (1024 * 1024))} MB` };
 }

@@ -277,11 +277,8 @@ export const webBackend: Backend = {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
-    const reason = await blocked();
     return {
       settings: loadSettings(),
-      // Lite has no FFmpeg: "found" means this browser can do the work.
-      ffmpeg: { found: reason === null, version: reason, folder: null, problem: null },
       version,
       openedWith: await takeShared(),
       bundled: false,
@@ -293,6 +290,7 @@ export const webBackend: Backend = {
       bench: [],
     };
   },
+  // Lite has no FFmpeg: "found" means this browser can do the work.
   ffmpegStatus: async () => {
     const reason = await blocked();
     return { found: reason === null, version: reason, folder: null, problem: null };

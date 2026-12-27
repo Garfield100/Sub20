@@ -180,6 +180,16 @@ describe("a clip from bench to Discord", () => {
     await page.close();
   });
 
+  test("a trim that begins in a gap says that it may start with the wrong picture", { timeout: 60_000 }, async () => {
+    const { page, errors } = await open("?clips&short=start");
+    await page.getByRole("button", { name: /^Compress/ }).click();
+    await page.locator(".status").getByText(/^The trim begins where .* may start with the wrong picture\. The original is kept\.$/).waitFor({ timeout: 40_000 });
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("dialog").getByText(/, may start with the wrong picture$/).first().waitFor();
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
   test("a result cut short by its source says so until it is cut", { timeout: 60_000 }, async () => {
     const { page, errors } = await open("?clips&short");
     await page.getByRole("button", { name: /^Compress/ }).click();

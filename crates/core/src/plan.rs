@@ -451,9 +451,17 @@ pub fn plan_within(info: &MediaInfo, trim: Option<Trim>, options: &EncodeOptions
 /// no small margin fixes, and two cases by 0.1%, with six more between
 /// 99.0 and 99.9%, which 3% puts clear of the line. SVT-AV1 missed none of
 /// 26. The plan, its verdict and the retries are unchanged.
-// shortcut: measured single-pass on NVENC and the CPU encoders of one machine; Quick Sync, AMF, Media Foundation and VAAPI, and two-pass Max (the engine skips the aim there), aim at the plan until they are measured.
-pub fn first_aim_margin(encoder: &str) -> f64 {
+///
+/// NVENC's H.264 lands near its target on a long clip and runs over on a short
+/// one, trimmed or whole, by about the same half second of video however long
+/// the clip is. Aiming 0.6 s of video under took clips under 30 s from 193
+/// misses to 66 in 304 first tries (`record.md`, "First tries on short
+/// clips"). From 30 s on it would cost whole clips up to 2% of their size, so
+/// there it aims at the plan.
+// shortcut: measured single-pass on NVENC and the CPU encoders of one machine; Quick Sync, AMF, Media Foundation and VAAPI, and two-pass Max (the engine skips the aim there), aim at the plan until they are measured. h264_nvenc's was measured at the default effort, on clips of 3 to 21 s.
+pub fn first_aim_margin(encoder: &str, seconds: f64) -> f64 {
     match encoder {
+        "h264_nvenc" if seconds < 30.0 => (0.6 / seconds).min(0.2),
         "hevc_nvenc" | "av1_nvenc" => 0.07,
         "libx264" => 0.04,
         "libx265" => 0.03,
@@ -461,9 +469,10 @@ pub fn first_aim_margin(encoder: &str) -> f64 {
     }
 }
 
-/// The video bitrate an encoder's first try aims at, for a size target.
-pub fn first_aim(encoder: &str, video_kbps: u32) -> u32 {
-    (f64::from(video_kbps) * (1.0 - first_aim_margin(encoder))).round().max(1.0) as u32
+/// The video bitrate an encoder's first try aims at, for a size target and a
+/// result of `seconds`.
+pub fn first_aim(encoder: &str, video_kbps: u32, seconds: f64) -> u32 {
+    (f64::from(video_kbps) * (1.0 - first_aim_margin(encoder, seconds))).round().max(1.0) as u32
 }
 
 /// How many times the source's bitrate an encoder needs in the same codec
@@ -533,7 +542,7 @@ pub fn first_try(plan: &Plan, encoder: Encoder, info: &MediaInfo, two_passes: bo
     if plan.target_bytes.is_none() {
         return plan.video_kbps;
     }
-    let aimed = if two_passes { plan.video_kbps } else { first_aim(encoder.name, plan.video_kbps) };
+    let aimed = if two_passes { plan.video_kbps } else { first_aim(encoder.name, plan.video_kbps, plan.duration) };
     aimed.min(plan.for_encoder(encoder, info).video_kbps)
 }
 
@@ -594,14 +603,25 @@ mod tests {
 
     #[test]
     fn only_the_encoders_that_overshoot_aim_under() {
-        assert_eq!(first_aim("hevc_nvenc", 1000), 930);
-        assert_eq!(first_aim("av1_nvenc", 1000), 930);
-        assert_eq!(first_aim("libx264", 1000), 960);
-        assert_eq!(first_aim("libx265", 1000), 970);
-        for encoder in ["h264_nvenc", "libsvtav1", "hevc_qsv", "av1_amf"] {
-            assert_eq!(first_aim(encoder, 1000), 1000, "{encoder}");
+        for seconds in [5.0, 60.0] {
+            assert_eq!(first_aim("hevc_nvenc", 1000, seconds), 930);
+            assert_eq!(first_aim("av1_nvenc", 1000, seconds), 930);
+            assert_eq!(first_aim("libx264", 1000, seconds), 960);
+            assert_eq!(first_aim("libx265", 1000, seconds), 970);
+            for encoder in ["libsvtav1", "hevc_qsv", "av1_amf"] {
+                assert_eq!(first_aim(encoder, 1000, seconds), 1000, "{encoder}");
+            }
         }
-        assert_eq!(first_aim("av1_nvenc", 1), 1);
+        assert_eq!(first_aim("av1_nvenc", 1, 60.0), 1);
+    }
+
+    #[test]
+    fn nvenc_h264_aims_further_under_the_shorter_the_clip() {
+        for (seconds, kbps) in
+            [(0.1, 800), (3.0, 800), (5.0, 880), (10.0, 940), (20.0, 970), (29.0, 979), (30.0, 1000), (600.0, 1000)]
+        {
+            assert_eq!(first_aim("h264_nvenc", 1000, seconds), kbps, "{seconds} s");
+        }
     }
 
     #[test]
@@ -941,6 +961,8 @@ mod tests {
             ("capped on NVENC only", info(4000.0), None, &sized, Some(6000), None),
             ("uncapped", info(20_000.0), None, &sized, None, None),
             ("trimmed", info(3000.0), trim, &sized, Some(6750), Some(11_250)),
+            // Its margin follows the 10 s kept, not the 20 s of the source.
+            ("trimmed, uncapped", info(20_000.0), trim, &sized, None, None),
             ("typed", info(3000.0), None, &typed, None, None),
         ] {
             let planned = plan(&info, trim, options).unwrap();
@@ -950,7 +972,11 @@ mod tests {
                 assert_eq!(shown.video_kbps, cap.unwrap_or(planned.video_kbps), "{what}, {name}");
                 // Two passes get no margin, so they start at the number shown.
                 assert_eq!(first_try(&planned, encoder, &info, true), shown.video_kbps, "{what}, {name}");
-                let margin = if cap.is_some() || planned.target_bytes.is_none() { 0.0 } else { first_aim_margin(name) };
+                let margin = if cap.is_some() || planned.target_bytes.is_none() {
+                    0.0
+                } else {
+                    first_aim_margin(name, planned.duration)
+                };
                 let start = (f64::from(shown.video_kbps) * (1.0 - margin)).round() as u32;
                 assert_eq!(first_try(&planned, encoder, &info, false), start, "{what}, {name}");
                 // Asked again, the plan is the same, and only two of its figures ever change.

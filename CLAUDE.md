@@ -23,7 +23,7 @@ install: npm ci                               # also sets core.hooksPath to .git
 check: npm run check                          # svelte-check, the script tests, cargo fmt, clippy -D warnings and the unit tests
 e2e: npm run e2e (browser specs on the mock, from P0-T4) and cargo test --workspace (real FFmpeg encodes); CI runs both
 local_checks: npm run e2e when the window changes; `node scripts/cargo.mjs test --workspace` (with the e2e encodes) when the engine's encode or output paths change; npm run build:web when Lite or the planner changes; npx tauri build --debug --no-bundle after touching tauri.conf.json, the CSP or anything loaded by URL
-push: git push origin HEAD:main               # fast-forward only, never force; per task, after check and review (owner, 2026-12-08)
+push: git push origin HEAD:main               # fast-forward only, never force; per task (owner, 2026-12-08), after check and the reviewer's APPROVE (owner, 2026-12-24)
 deploy: none                                  # a push to main runs CI only; releases go out from a v* tag (release.yml), the site by hand or on release (pages.yml)
 human_checks: the feel and taste of the interface; picture quality by eye; and, in one batched sitting per phase, real Discord (paste, drag, plays on desktop and phone) and real hardware and OS (installed build, tray, sign-in, notices during games, Intel/AMD encoders, Linux on Arch)
 simulated_input: the window: the mock backend opened by URL flags (?clips, ?sound, ?watch=…, ?noffmpeg, ?frame=native) and driven by playwright-core specs on the system browser; the engine: EventSink, injected fake bin, generated clips through real FFmpeg; Lite: an injected encode behind attempts.ts's loop
@@ -43,7 +43,7 @@ test_safety: never touch the owner's real Sub20 settings, history, bench or watc
 - **The limit is strict:** no code path saves a result over the target size; over-limit attempts retry, switch to the CPU or fail with `OverLimit` (`crates/core/CLAUDE.md`).
 - **Never lose a file:** an original only ever goes to the system bin, after the result is safely saved; partial files are cleaned on every exit path.
 - **No telemetry:** the update check is the only request the app makes by itself. No analytics in the app.
-- **Licences:** MIT; dependencies MIT, Apache-2.0, BSD, ISC or similar permissive; anything else needs a logged decision. Accepted: Mediabunny (MPL-2.0, Lite) as long as its code is never edited and its licence notice is preserved (owner, 2026-12-08); axe-core (MPL-2.0) as a test-only dev dependency for the e2e specs, never shipped or edited (owner, 2026-12-09). FFmpeg ships as GPL 3 binaries built by `scripts/ffmpeg-build/` with their sources.
+- **Licences:** MIT; dependencies MIT, Apache-2.0, BSD, ISC or similar permissive; anything else needs a logged decision. Accepted: Mediabunny (MPL-2.0, Lite) as long as its code is never edited and its licence notice is preserved (owner, 2026-12-08); axe-core (MPL-2.0) as a test-only dev dependency for the e2e specs, never shipped or edited (owner, 2026-12-09); lightningcss (MPL-2.0) as a build tool only: Vite brings it to minify the CSS, and the site's build calls it by name; never shipped or edited (owner, 2026-12-24). FFmpeg ships as GPL 3 binaries built by `scripts/ffmpeg-build/` with their sources.
 - **Credit:** the README's one inspiration line is the only mention of another project; write code and wording from scratch.
 - **Discord:** its name may describe what Sub20 is for; never its logo or colours; "Not affiliated with Discord" stays.
 - **Nothing invented in public copy:** every number on the site, in the README or in a post was measured; every quote was said.
@@ -76,13 +76,14 @@ test_safety: never touch the owner's real Sub20 settings, history, bench or watc
 
 ## Working autonomously
 The owner wants to be in the loop as little as possible. This replaces the earlier "push only on the owner's word, in batches" rule (`docs/plans/README.md`), which existed because sessions waited on CI; workers now watch CI in the background.
-- **Commit and push to `main` without asking** once `check`, the `local_checks` and the review pass. A push runs CI only; releases still go out only from a `v*` tag the owner asks for.
+- **Commit and push to `main` without asking** once `check` and the `local_checks` pass and the `reviewer` agent's verdict is APPROVE. That includes the Main Agent's own changes, apart from its edits to `PLAN.md` and `docs/`. A push runs CI only; releases still go out only from a `v*` tag the owner asks for.
 - **Coding style:** the smallest complete change, and a `shortcut: <limit>, <when to upgrade>` comment on every known limit.
 - **Small choices are yours.** Decide implementation and reversible design choices, and record them in the task's `Built:` line.
 - **Stop for the owner only when:**
   1. a task should change what it delivers ("Before any work", rule 4);
   2. an action is destructive: force-push, rewriting history, deleting user data, a settings, history, bench or watch-memory format change without a migration, a release tag, or anything with the updater key;
-  3. a task appears in a waiting check's **blocks** list. Only that task waits.
+  3. a task appears in a waiting check's **blocks** list. Only that task waits;
+  4. the reviewer's verdict is ESCALATE. Its question goes in `PLAN.md`'s Open questions with a recommended answer, and only that task waits.
 - **Manual checks never stop other work.** Building runs at most one phase ahead of the oldest waiting must-pass check (taste checks don't count). At that cap, workers take check-free work: the backlog, test fixes, pure logic, docs.
 
 ## Design

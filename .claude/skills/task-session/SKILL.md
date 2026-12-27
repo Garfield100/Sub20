@@ -22,7 +22,10 @@ Spawn the `reviewer` agent (`subagent_type: "reviewer"`) with the task ID and th
 - **Opus (pass no `model`):** when the diff touches the config's `risky_paths`, or is over about 300 changed lines.
 - **Otherwise:** set `model` to the current Sonnet id.
 
-Fix the findings you confirm, re-run the checks, and note each dismissed finding with a one-line reason for the report.
+You can't approve your own work. The reviewer's `VERDICT` line decides:
+- **APPROVE:** go to step 4. A later change to the code, other than a clean rebase, needs another look.
+- **CHANGES:** fix the findings, re-run the checks, and send the same reviewer the new diff with `SendMessage`. If you think a finding is wrong, send your reason instead; only the reviewer can drop it. If that reviewer can't be reached, start a new one with the last report, your reasons and any answer from the user. After three rounds without an APPROVE, treat it as ESCALATE.
+- **ESCALATE:** don't land it. Commit, push your own branch (`git push -u origin HEAD`, never `main`) so the work isn't only on this computer, and report `blocked` with the question. This repository is public, so if the question is about private data, a secret, a licence, credit or public wording, don't push: say in the report that the work is local. Leave that branch as it is and start your next task on a new one (`git switch -c <name> origin/main`): rebased and pushed to `main`, the old branch would land the blocked work too. When the user's answer arrives, go back to the branch and give the answer to the reviewer for a new verdict.
 
 ## 4. Land
 1. Mark your task's heading in the phase file and add its `Built:` line. That line holds the task's decisions: what was chosen and why, a sentence each. `PLAN.md` gets a line only for a decision that reaches beyond this task: a rule, the workflow, or something a later phase must know.
@@ -38,14 +41,14 @@ Get the run id with `gh run list --commit "$(git rev-parse HEAD)" --json databas
 Fix any failure before reporting. If the failing run includes another session's commit and the failure is in code yours didn't touch, don't fix it: report it. With no CI set up yet, say so and report on the local checks.
 
 ## 6. Report
-Only once CI has finished. The first line is one of:
+Only once CI has finished (a blocked report has no CI run to wait for). The first line is one of:
 - `<task ID>: done`
 - `<task ID>: built, manual check queued`
-- `<task ID>: blocked: <reason>`
+- `<task ID>: blocked: <reason>`, then on its own line the one question for the user and the answer you recommend, and the branch it is on
 
 Then give:
 - the commit hash;
 - the CI result;
-- the review findings dismissed;
+- the reviewer's last `VERDICT` line, and any finding it dropped with the reason;
 - any rule opt-outs added;
 - a **PLAN.md** block, ready to paste, with only the decisions-log lines that reach beyond the task (often none).

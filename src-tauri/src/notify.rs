@@ -336,9 +336,10 @@ pub fn bench_summary(paths: &[PathBuf]) -> Option<(String, String)> {
 }
 
 /// The title and text of the notice about a pile held for the question.
-/// "Wasn't watching": Sub20 was closed, or the watch was paused.
+/// They arrived while Sub20 wasn't watching, or were there before it began.
 pub fn pile_summary(count: u32) -> (String, String) {
-    (format!("{count} clips arrived while Sub20 wasn't watching"), "Open Sub20 to compress or skip them.".into())
+    let (clips, them) = if count == 1 { ("clip is", "it") } else { ("clips are", "them") };
+    (format!("{count} {clips} waiting in the watched folder"), format!("Open Sub20 to compress or skip {them}."))
 }
 
 /// The user is in a game, presenting, in quiet hours or away, or another
@@ -494,7 +495,11 @@ mod tests {
     fn a_pile_says_what_to_do_with_it() {
         assert_eq!(
             pile_summary(7),
-            ("7 clips arrived while Sub20 wasn't watching".into(), "Open Sub20 to compress or skip them.".into())
+            ("7 clips are waiting in the watched folder".into(), "Open Sub20 to compress or skip them.".into())
+        );
+        assert_eq!(
+            pile_summary(1),
+            ("1 clip is waiting in the watched folder".into(), "Open Sub20 to compress or skip it.".into())
         );
     }
 

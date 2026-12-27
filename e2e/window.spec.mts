@@ -174,10 +174,24 @@ const FLAGS: [string, (page: import("playwright-core").Page) => Promise<unknown>
   ["?watch", (page) => page.getByRole("button", { name: /^Watching/ }).waitFor()],
   // ?watch benches what it finds; =compress compresses it, which the title bar counts.
   ["?watch=compress", (page) => page.getByRole("button", { name: /^Watching, compressing/ }).waitFor({ timeout: 30_000 })],
-  ["?watch=pile", (page) => page.getByRole("region", { name: "Clips that arrived while Sub20 wasn't watching" }).waitFor()],
+  [
+    "?watch=pile",
+    async (page) => {
+      const question = page.getByRole("region", { name: "Clips waiting in the watched folder" });
+      await question.getByText(/^12 clips are waiting in/).waitFor();
+      // Settings hides the question, so it says there is one.
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.getByText(/12 clips are waiting: close Settings to compress or skip them\./).waitFor();
+      assert.equal(await question.count(), 0);
+      await page.keyboard.press("Escape");
+      await question.waitFor();
+      await page.getByRole("button", { name: /^Watching/ }).click();
+      await page.getByText(/12 clips waiting for your answer/).waitFor();
+    },
+  ],
   // shortcut: the pile notice's click only refreshes the watch, which shows the same pile as ?watch=pile,
   // so this covers the open, not the click; give the click a visible effect to test it.
-  ["?watch=pile-notice", (page) => page.getByRole("region", { name: "Clips that arrived while Sub20 wasn't watching" }).waitFor()],
+  ["?watch=pile-notice", (page) => page.getByRole("region", { name: "Clips waiting in the watched folder" }).waitFor()],
   // The bench notice selects the clip the watch put on the bench (the game clip, from its own
   // folder); arriving alone, it would join the demo clips without taking the selection.
   ["?clips&watch=bench-notice", (page) => page.getByRole("region", { name: "clutch-1v4-ranked.mp4" }).waitFor({ timeout: 30_000 })],
@@ -192,6 +206,11 @@ const FLAGS: [string, (page: import("playwright-core").Page) => Promise<unknown>
       await page.getByRole("alert").filter({ hasText: "connection reset" }).waitFor();
     },
   ],
+  // The window is there while FFmpeg takes its time, with the clips still to be read.
+  ["?clips&slowffmpeg=2", async (page) => {
+    await page.getByText("Reading your videos…").waitFor({ timeout: 1500 });
+    await page.getByLabel("Start time").waitFor();
+  }],
   ["?update", (page) => page.getByRole("button", { name: "Sub20 0.2.0 is out" }).waitFor()],
   ["?frame=native", async (page) => {
     await page.getByRole("button", { name: "Settings" }).waitFor();

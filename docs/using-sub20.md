@@ -37,9 +37,9 @@ compressed and what it shrank to.
 the original was, under the original's name or the one you gave it, and moves
 the original to the Recycle Bin (the Trash on Linux) so it can be put back.
 The result is saved before the original is moved, so a failure never loses
-either. If the video turns out to end early, or its picture or sound stops
-before the end, the original stays where it is and the result is saved beside
-it. Watched folders always save beside the original.
+either. If the video turns out to end early, its picture or sound stops before
+the end, or a trim begins where the picture stands still, the original stays
+where it is and the result is saved beside it. Watched folders always save beside the original.
 
 ## Options
 
@@ -70,6 +70,12 @@ when a clip is added or compressed, never during a game. Clips it compresses
 run at a lower priority than what you are doing. One that fails because the
 disk is full or the results folder is gone is tried again the next time Sub20
 starts, or when you change the watch's settings.
+
+Videos that are in the folder when you choose it are skipped unless you say
+otherwise under **Already there**, which you can do at any time. Before Sub20
+compresses the videos it skipped, it asks. Once you say to skip them, they
+stay skipped, also under a new name. Videos in subfolders count as already in the folder when you
+switch on **Look inside subfolders too**.
 
 ## How it stays under the limit
 

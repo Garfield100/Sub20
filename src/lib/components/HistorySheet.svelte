@@ -33,6 +33,7 @@
     if (w.paused) return "Paused until you resume it or Sub20 starts again.";
     if (!w.running) return "Not running.";
     const parts = [];
+    if (w.waiting) parts.push(`${plural(w.waiting, "clip")} waiting for your answer`);
     if (w.inProgress) parts.push(`${w.inProgress} compressing or waiting`);
     if (w.done) parts.push(`${plural(w.done, "clip")} done`);
     if (w.failed) parts.push(`${w.failed} failed`);
@@ -44,7 +45,7 @@
     encoder.includes("265") || encoder.includes("hevc") ? "hevc" : encoder.includes("av1") ? "av1" : encoder.includes("264") ? "h264" : null;
 
   /** What a result lacks when its source gave out. */
-  const gaveOut = (r: JobResult) => (r.shortOf ? (r.stopped ? `${r.stopped.track} stops early` : "ends early") : null);
+  const gaveOut = (r: JobResult) => (r.shortOf ? (r.stopped ? `${r.stopped.track} stops early` : r.duration < r.shortOf ? "ends early" : "may start with the wrong picture") : null);
 
   function detail(entry: HistoryEntry): string {
     const r = entry.result;

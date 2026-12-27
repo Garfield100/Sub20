@@ -745,3 +745,122 @@ backend.
 
 - One retry was enough each time, landing at 93.0 to 99.9%. None changed the picture's size or the encoder.
 - "First tries per encoder" had 5 of 26 over, on whole clips.
+
+### First tries on short clips (`h264_nvenc`, Windows 11, 23 December 2026)
+
+Why the trims above missed so often, and the first aim that came of it. Same laptop: RTX 5070 Ti laptop GPU, FFmpeg 9.0.2, default options.
+
+**How:** 18 recordings of 4 s to 2 min 49 s (1706×1066 to 2560×1600, 30 and 60 fps, H.264 and AV1, read only), whole and trimmed to 3, 5, 8, 12, 20, 30 and 60 s at two places each, at 5, 10 and 20 MB, wherever that part of the source is well over the size. 391 cases, 27 of them whole clips of 30 s or more. One encode each: the engine's own first-try command, run by a small tool that wasn't kept. The figures are sizes as a share of the target.
+
+**Length decides it, not trimming.** Whole short clips overshoot like trimmed ones: all 5 whole clips of 4 to 6 s were over, by 10% in the middle. Worked out from the first run, the margin that would leave a fifth of the cases over is 17.6% at 3 s, 11.6% at 5 s, 7.4% at 8 s, 5.0% at 12 s and 1.8% at 30 s: the same 0.5 to 0.6 s of video, spread over the clip (20 s stands out, at 0.95 s). Sub20 gives NVENC a rate buffer of 2 s, which may be where it comes from (not checked).
+
+**The aim:** 0.6 s of video under the plan, 20% at most, on clips under 30 s (`plan::first_aim_margin`). All 391 again with it:
+
+| Length | Cases | Over, before | Over, after | Middle, before | Middle, after | Largest, before | Largest, after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 s | 44 | 39 | 2 | 114.5% | 92.0% | 127.5% | 102.8% |
+| 4 to 6 s | 63 | 49 | 13 | 107.3% | 94.6% | 118.6% | 106.0% |
+| 6 to 10 s | 78 | 42 | 16 | 101.4% | 92.9% | 113.4% | 104.7% |
+| 10 to 15 s | 63 | 35 | 20 | 101.4% | 96.6% | 110.2% | 105.5% |
+| 15 to 25 s | 56 | 28 | 15 | 100.1% | 97.3% | 118.0% | 117.3% |
+| **Under 30 s** | **304** | **193** | **66** | **102.9%** | **95.2%** | **127.5%** | **117.3%** |
+| 30 s and more | 87 | 22 | 22 | 97.8% | 97.8% | 126.1% | 126.1% |
+
+- **From 63 to 22% over,** against 5 of 26 (19%) for the whole clips of "First tries per encoder". Misses of more than 5% went from 123 to 9.
+- **10 to 25 s still misses 35 of 119 (29%),** more than the first run foretold at 12 s (20 of 60 trims, against 11). Nothing larger was tried there.
+- **Clips of 30 s and more are byte for byte as they were:** over in 14 of 36 trims of 30 s, 1 of 24 of 60 s and 7 of 27 whole clips. Worked out from the first run, the same aim there would take 1 point off whole clips on average and 1.9 at 30 s, to save 9 second tries in 48 on clips of 25 to 45 s.
+- **Nothing was measured between 21 and 30 s,** or under 3 s.
+
+**Whole jobs through the engine** (`compress --encoder h264_nvenc`), before and after the aim. The trims are the three windows of "Short trims on `h264_nvenc`", on these 18 recordings instead of its 14: 1 to 9 s at 5 MB (18 cases), 2 to 17 s at 10 MB (16) and 4 to 24 s at 20 MB (8), shorter where the recording ends sooner. The whole clips were also run at 50 MB, where the source is large enough.
+
+| Jobs | First try over | Encodes | Size, middle |
+| --- | --- | --- | --- |
+| 42 trims, before | 21 | 63 | 96.6% |
+| 42 trims, after | 3 | 45 | 93.8% |
+| 22 whole clips under 30 s, before | 12 | 36 | 95.3% |
+| 22 whole clips under 30 s, after | 4 | 26 | 93.0% |
+| 34 whole clips of 30 s and more, before and after | 9 | 45 | 95.5% |
+
+- **None of the results is over the limit,** here or in any run below.
+- **Not measured:** `hevc_nvenc` and `av1_nvenc` on short clips. Their fixed 7% was measured on clips of 30 s and more. Nor the Max effort, which NVENC runs in one pass, so it gets this aim too.
+
+### Near misses (`h264_nvenc`, Windows 11, 23 December 2026)
+
+A retry that shrinks the file by under 5% is taken for the encoder's floor, and the job goes to a smaller picture. After a small miss that is usually wrong. Same laptop and recordings as "First tries on short clips"; nothing here changed the engine.
+
+**The size moves in steps.** Over 5 to 15% of bitrate it often stays the same, then falls by about a tenth. `game.mp4` at 20 MB, 1080p, the "floor case" of "A first aim per encoder": 101.5% of the target at 2603 kbps and still at 2499, then 83.8% from 2447 down to 2187, and 65.4% at 1952. The one real floor met was a 2 min recording at 5 MB: 26% over at 245 kbps, at 131 and at 100.
+
+**How often:** of 215 first tries over the target, 19 were over again after one retry, 16 of them having shrunk by under 5%. With the aim above in place, 12 of the 89 hardest cases (those the first run put at 99.7% or more once the aim is taken off) ended on a smaller picture this way.
+
+**The rule tried:** a retry that barely shrank counts as the floor only if the file is still more than 5% over; closer than that, the last retry asks for at least 10% less.
+- It keeps the picture's size in 10 of those 12 (the other two are out of retries) and in `game.mp4`, with no more encodes: 172 against 174 over the 89 cases. The real floor still leaves at once.
+- Without the "10% less", 6 of the 15 near misses among those 16 stay over after the last retry; with it, none does.
+
+**It doesn't look better, so it isn't in.** Mean VMAF against the source, at the source's size, of what the engine saves with each rule:
+
+| Clip | Smaller picture (now) | VMAF | Picture kept (tried) | VMAF | Kept minus now |
+| --- | --- | --- | --- | --- | --- |
+| Recording A, 30 s, 10 MB | 720p, 99.2% | 87.2 | 1080p, 92.7% | 93.5 | +6.2 |
+| Recording B, 8 s, 5 MB | 720p, 98.3% | 92.2 | 1080p, 90.7% | 95.3 | +3.1 |
+| Recording A, 30 s, 5 MB | 720p, 94.2% | 82.9 | 1080p, 85.1% | 85.4 | +2.5 |
+| Recording B, another 8 s, 5 MB | 720p, 98.9% | 85.3 | 1080p, 90.5% | 85.8 | +0.4 |
+| `game.mp4` (generated), 60 s, 20 MB | 720p, 95.4% | 85.5 | 1080p, 83.8% | 85.0 | −0.6 |
+| Recording C, 8 s, 5 MB | 1440p, 92.5% | 66.1 | 1600p, 93.3% | 64.5 | −1.6 |
+| Recording C, 30 s, 5 MB | 720p, 98.9% | 38.7 | 1080p, 84.5% | 34.8 | −3.9 |
+| Recording C, another 30 s, 10 MB | 1440p, 98.0% | 48.4 | 1600p, 84.4% | 43.0 | −5.4 |
+| Recording C, 30 s, 10 MB | 1440p, 98.4% | 51.2 | 1600p, 85.5% | 45.6 | −5.6 |
+| Recording D, 60 s, 20 MB | 1440p, 96.5% | 61.1 | 1600p, 82.3% | 54.7 | −6.4 |
+| Recording E, 30 s, 10 MB | 720p, 97.6% | 50.9 | 1080p, 99.2% | 43.7 | −7.1 |
+
+- **Better in 4 of 11, worse in 7, by 1.7 points on average.** Clips that already look good gain; clips with too much movement for the size lose, since a smaller picture suits them better.
+- **The step costs size too:** the kept picture lands at 82 to 86% of the target in six of the eleven.
+- **The comparison is sound:** recordings C, D and E at 190 MB score 97.9 to 99.6 the same way, so the frames line up. VMAF scales the smaller picture up without sharpening; nobody has compared these by eye.
+
+## A trim that begins in a still
+
+Built twice as side jobs on 23 December 2026, and neither landed. The first is `31eaa90` on the remote branch `lab/still-ci4`, the second `5623692` on `lab/few-ci`. Generated clips only. The side job's session measured the table; nobody has run it again.
+
+**What the first one does.** `probe::still` finds the frame on screen at the start, the seek goes to before it is decoded, and
+`select` + `fps=fps=R` repeat it until the next frame.
+
+**What is wrong with it.** `fps` runs over the whole trim, not only the first still, at a rate the planner never sees.
+Run through the engine on FFmpeg 9.0.2 with Replace on ("off" is today's command, "on" is `31eaa90`):
+
+| Case | off | on | few (prototype) |
+| --- | --- | --- | --- |
+| Mostly still 30 fps recording, 640x360, 120 s, `libsvtav1`, 1 MB | 146 kB, 1 try, 3.2 s | FAILED, 67.8% over after 3 tries | 154 kB, 1 try, 0.7 s |
+| Same, `h264_nvenc`, 0.42 MB | 239 kB, 1 try | leaves the GPU, 3 tries, 385 kB | 243 kB, 1 try |
+| Same, `libx264`, 0.42 MB | 270 kB, 1 try | 385 kB, 1 try | 263 kB, 1 try |
+| Steady 1 fps clip, 600 s, `libx264`, 2 MB | 1 try, 0.6 s | 2 tries, 12.9 s | 1 try, 0.7 s |
+| Packets right after the still unreadable, trimmed 4.5 to 7.9 | job fails, original stays | whole length, nothing said, ORIGINAL BINNED | said to be short, original stays |
+| Still can't be read, trimmed 4 to 5.5 | said to be short, original stays | the same | next picture shown, ORIGINAL BINNED (needs a guard) |
+| Trim wholly inside a still, no sound, 1.5 s | job fails, original stays | right, 1.5 s | 0.17 s long, ORIGINAL BINNED (needs filling to the end) |
+| Trim across the end of a still, with B-frames | next picture first | right, states 6.0 s of 6 | right, states 6.0 s of 6 |
+
+Reported by its third review and not measured by the session: a 120 fps clip trimmed in a 0.2 s hitch comes out at 60; a still with half its
+bytes gone is held with broken blocks and the original replaced.
+
+**The lighter way ("few")**, built the same day as `5623692` with both guards. Only the front is touched: `tpad` puts the still at the
+trim's start five times, and later frames are meant to keep their own time. It is used only for H.264 whose file states how
+long each frame is held and whose still decodes without an error, and it fills a trim that ends inside the still. It passed every row above by what the table asks (one try each, sizes within 7% of "off"; the 1 fps row says nothing of where its frames land)
+and the whole test suite on FFmpeg 9.0.2; the five related tests and its own pass on 9.1. It cost 0.07 to 0.10 s for a trim that doesn't begin in a still and 0.33 to 0.38 s for one that does (300 s of 1080p60).
+Its review and CI then found what stopped it. Each sends an original to the bin that stays today:
+
+| Case | today | `5623692` | Seen by |
+| --- | --- | --- | --- |
+| 3 fps MP4, no frames from 4.2 to 4.8 s, trimmed 4.1 to 24; and a steady 1 fps, 10.3 to 20 | next picture first, original stays | the copies take the next five places at that rate, later frames are pushed back and some are lost, ORIGINAL BINNED | review and session |
+| MP4 cut off right after the still, index at the front, muted, trimmed 4.5 to 10.5 | job fails, original stays | 6 s of the still, nothing said, ORIGINAL BINNED | review and session |
+| Two clips joined, only the second with colour tags, trimmed from a still in the first | original stays | the second's first picture shown 2.4 s early, ORIGINAL BINNED | review |
+| FFmpeg 6.1.1 (Ubuntu 24.04), an MP4 with a still from 3 to 7 s, trimmed 4.5 to 10.5; the only one that ran there | next picture first, original stays | what follows the still comes 1.7 s late, ORIGINAL BINNED | CI |
+
+The first comes from FFmpeg placing frames on a grid at the source's rate while the copies are at most 0.1 s apart. The third is FFmpeg starting the filters again
+where the picture's size or tags change. The last is probably because 6.1.1 writes MP4 at a constant frame rate and gives each copy the still's whole length: the filters
+alone gave the right times there.
+Tried and worse: moving the one frame to the start with no copies. With B-frames the file then states 9.97 s for 6 (Edge
+takes the stated length for the real one); `-bf 0` cures that but not the 0.03 s result of a trim wholly inside a still.
+
+**Asking whether a trim begins in a gap** (`engine::begins_with_a_frame`, the same day, FFmpeg 9.0.2 on Windows). It runs beside
+`probe::ends`, once per trimmed job. On 300 s of 1080p60 at 25 Mbps with a keyframe every 250 frames, the two together took
+0.03 to 0.07 s longer than `probe::ends` alone as an MP4, 0.08 to 0.09 s as an MKV and 0.10 to 0.13 s as a `.ts`; 30 s into
+a still of 60 s, where it asks three times more, 0.6, 0.7 and 1.0 s. After its review's changes the whole check (`engine::measure`) took
+0.08, 0.10 and 0.11 s on such a clip at 10 Mbps, and 0.4 to 0.6 s for a `.ts` in the still; an MP4 and an MKV in it weren't timed again.

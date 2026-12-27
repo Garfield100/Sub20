@@ -35,7 +35,7 @@
 </script>
 
 <section class="empty" class:over={app.dragging}>
-  {#if !app.ffmpeg.found && !backend.can.ffmpeg}
+  {#if app.ffmpeg && !app.ffmpeg.found && !backend.can.ffmpeg}
     <!-- Sub20 Lite in a browser that can't encode: say which can. -->
     <div class="notice">
       <h1>This browser can't do it</h1>
@@ -44,7 +44,7 @@
         <a class="link" href="https://github.com/Y4dd/Sub20/releases/latest">Get the desktop app</a>
       </p>
     </div>
-  {:else if !app.ffmpeg.found}
+  {:else if app.ffmpeg && !app.ffmpeg.found}
     <div class="notice">
       {#if app.ffmpeg.problem}
         <!-- One thing: it's there but won't start, and the fix. Its exit code is for Copy diagnostics. -->
@@ -103,7 +103,7 @@
         {#if mac}with <code>brew install ffmpeg</code>.{:else if windows}with <code>winget install ffmpeg</code>.{:else}with your package manager, for example <code>sudo apt install ffmpeg</code>.{/if}
       </p>
       <p class="choices">
-        <button type="button" class="link" onclick={async () => (app.ffmpeg = await backend.ffmpegStatus())}>Look again</button>
+        <button type="button" class="link" onclick={() => app.checkFfmpeg()}>Look again</button>
         <button
           type="button"
           class="link"

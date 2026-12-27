@@ -1,6 +1,6 @@
 # Phase 8: Found before 1.0
 
-**Status:** see `PLAN.md`. **T1 and T2 are done, T5 started 2026-12-23 (owner), and T4 follows it. T3 waits on its Discord check.** **Runs before Phase 4's release (P4-T7)**, out of number order. **Depends on:** none. **Read first:** `CLAUDE.md`, [`../critique/before-1.0.md`](../critique/before-1.0.md)
+**Status:** see `PLAN.md`. **All done but T3, which waits on its Discord check.** **Runs before Phase 4's release (P4-T7)**, out of number order. **Depends on:** none. **Read first:** `CLAUDE.md`, [`../critique/before-1.0.md`](../critique/before-1.0.md)
 
 ## Goal
 The two faults the December critique reproduced are fixed before 1.0, and the guidance the agents work from is true. Serves priorities 1 and 2.
@@ -9,7 +9,7 @@ The two faults the December critique reproduced are fixed before 1.0, and the gu
 The six tasks below. T1, T2 and T5 are for 1.0, and T6 takes them to testers first. T3 is for 1.0 only if its check fails in time. T4 holds nothing.
 
 ## Out of scope
-New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite beyond T1's half (Phase 5).
+New features (Phase 7, and Y4dd/Sub20#9, which the owner answered: not before 1.0). Lite beyond T1's half (Phase 5).
 
 ---
 
@@ -125,7 +125,7 @@ New features (Phase 7, and Y4dd/Sub20#9 until the owner decides on it). Lite bey
 - **Stills and filmstrips** had the same fault and seek the same way. They go by the file's extension, because asking FFprobe what a file is would add 0.11 to 0.15 s to each.
 - **Not done:** The bar can lag on these trims and jump at the end, since FFmpeg counts its progress from its first report under `-copyts`. A whole `.ts` with a still of over 10 s still loses picture (`docs/backlog.md`), and a trim that begins inside a still, of an MP4 too, shows nothing until the next picture; with Replace the original then goes, since only ends are compared (P8-T2).
 
-### P8-T6: 0.9.8, ready for the owner's tag
+### P8-T6: 0.9.8, ready for the owner's tag [done 2026-12-23]
 **Depends on:** P8-T5, P5-T1, P5-T2, P4-T8. **Model:** Opus.
 
 The way P6-T8 prepared 0.9.7, so that testers run what 1.0 ships before the wait for them ends on 10 January.
@@ -139,6 +139,18 @@ The way P6-T8 prepared 0.9.7, so that testers run what 1.0 ships before the wait
 **After:** the live site answers on every page and lists 0.9.8, and the update feed says 0.9.8.
 
 **Acceptance.** Automated: CI and the dry run. Manual: none beyond the owner's tag.
+
+**Built:** version 0.9.8. On `30397eb`, CI passed (run 51296138872) and so did the dry run (51296209572): 8 installers, 8 update keys in `latest.json`, each with its signature, and the notes as written. **Tagged at `3eb9f15` and published the same day** (release run 51479739575, site 51481282826); the live checks passed. More fixes went in before the tag. CI passed on `153ec28` (51418512473), the last of them, and both CI (51457501622) and the dry run (51457500518) on `3eb9f15`, which adds only text and the release files' new names:
+- **Replace keeps the original where a trim runs into a gap** (`8621b7b`).
+- **The window opens before FFmpeg answers** (`efcada8`): 0.12 to 0.15 s, against up to 50 s and more.
+- **Six choices in Settings are saved** (`50ba2ea`): "Videos at once" and the watch's "Already there", two waiting times, "Profile" and "Originals". No release ever kept them, so nobody can have used "Delete them" or the "processed" folder from Settings yet.
+- **"Already there" works for a folder that is already watched** (`af0d7e6`), and a newly chosen folder with more than five videos is asked about first. With the choice saved for the first time, it would have started them all.
+- **"Delete them" can be picked for the first time, so the watch's other ways past a question were closed too:** switching on subfolders (`7002418`), and "Skip them" while the drive is away (`a98bb4c`). A last review of the whole watch against v0.9.7 found five more, all older (`dadd572`, `27b510e`): renamed clips and results, clips in line that kept the old "Originals", a folder chosen again, a drive that comes back, and an original that grew during its encode. What it still can start without a yes is in `docs/backlog.md`.
+- **A trimmed result with no picture never replaces the original** (`6087cca`), an undamaged clip's case.
+- **More went in than planned:** four side jobs from the backlog. The watch tries again after a full disk, an encoder list that didn't load isn't remembered, Options' numbers take a comma, and `h264_nvenc` aims lower on clips under 30 s (193 first tries over the limit down to 66, of 304).
+- **On the graphics card:** 54 results from nine generated clips on the three NVENC encoders, whole and trimmed, all under the limit, with every damaged clip told as short (18 of 18). After that, 98 whole jobs for the short-clip aim (`record.md`, "First tries on short clips").
+- **The guides, `using-sub20.md` and `testing.md`** were read against the changes; what was out of date is fixed (`2870381`).
+- **Left for after it:** a trim that begins while the picture stands still shows nothing until the next frame, as it always has. The first fix failed its third review (it could fail jobs that work today and lose an original); a lighter one failed its review too, so it waits until after 1.0 (`docs/backlog.md`).
 
 ---
 

@@ -14,10 +14,10 @@ What changed in each release. The format follows
   retry budget. It is off by default, and the chosen slider value is kept while
   it is off.
 
+## [0.9.8] - 2026-12-23
+
 ### Fixed
 
-- The bitrate shown before compressing is the one Sub20 will aim for. For a
-  clip already smaller than the size you pick it named a higher one.
 - A video whose file ends early, such as a copy or a download that stopped,
   is no longer replaced or put in the Recycle Bin after compressing. The
   part that can be read is saved, and Sub20 says how much is missing. If
@@ -25,15 +25,66 @@ What changed in each release. The format follows
 - The same goes for a video whose picture stops while its sound goes on, or
   the other way round. A muted clip whose sound ran on is no longer said to
   end early.
+- Replace no longer puts the original in the Recycle Bin when a trim begins
+  where the video stands still or is damaged. The result may start with the
+  wrong picture there, so Sub20 says so and keeps the original. It also keeps
+  it when a trim ends in a damaged part and comes out short.
+- Replace no longer puts the original in the Recycle Bin when the trimmed
+  result has sound but no picture, which could happen inside a stretch where
+  the picture stands still for a long time.
+- Six choices in Settings are saved now. "Videos at once" and, for a watched
+  folder, "Already there", both waiting times, "Profile" and "Originals"
+  showed what you picked but never kept it.
+- "Already there" works for a folder that is already watched. Choosing
+  "Compress those too" or "Put those on the bench too" takes up the videos
+  the watch had skipped. Sub20 asks before it compresses them, and choosing
+  "Skip" again before you answer leaves them alone.
+- When the folder watch is switched off and on, more than five new clips are
+  asked about, as when Sub20 starts. They used to start at once, even if
+  Sub20 was still asking about them.
+- Switching on "Look inside subfolders too" for a watched folder no longer
+  starts the videos already in the subfolders. They count as already there, so
+  "Already there" decides: skipped, put on the bench, or compressed once you
+  say yes. The same goes for videos in a results folder inside the watched one
+  when you choose another place for the results.
+- "Skip them" holds when the watched folder can't be reached at that moment,
+  such as an unplugged drive. Those videos used to start once the folder was
+  back.
+- The folder watch no longer takes videos it skipped for new ones when they
+  are renamed, alone or with their folder. The same goes for Sub20's own
+  results while the history is on. It asks first about more than five videos
+  that turn up when a folder or drive comes back, and about whatever a folder
+  already holds, however few videos that is, also when you go back to a folder
+  you watched before.
+- Originals in the watched folder go to the Recycle Bin only if "Originals"
+  still says so when the video is done, and only if nothing was added to them
+  since it started. One that grew stays, and is compressed again as a whole.
+- The window no longer stays empty while FFmpeg is slow to start, which could
+  last ten seconds or more. It opens at once, and videos added meanwhile are
+  read as soon as FFmpeg answers.
+- A video opened with Sub20 while it was still starting is no longer lost.
+- Videos waiting in the list from last time are kept when FFmpeg is missing
+  or doesn't start, and come back once it works. They used to be gone for
+  good.
 - Trimming a `.ts`, `.m2ts`, `.mts`, `.mpg` or `.vob` video no longer loses
   the picture at the start of the part you keep, which could be all of it near
   the end of the video. The still pictures and the strip under the video are
   right for these too.
-- When the disk is full, or the video or the results folder is gone, Sub20
-  says so at once instead of trying again on the processor first.
 - With two or more sound tracks, one that starts late or has a gap is now
   heard at the right time. It used to come out early. In Sub20 Lite, the
   other tracks no longer stop when the first one ends.
+- When the disk is full, or the video or the results folder is gone, Sub20
+  says so at once instead of trying again on the processor first.
+- The folder watch no longer gives up on a video for good when the disk was
+  full or the results folder was gone. It tries again the next time Sub20
+  starts, or when you change the watch's settings.
+- When FFmpeg was slow to list what it can do, Sub20 could take every encoder
+  for missing, or leave HDR videos looking grey, until it was restarted. It
+  asks again now.
+- The bitrate shown before compressing is the one Sub20 plans for. For a clip
+  already smaller than the size you pick it named a higher one.
+- The fixed bitrate and the largest width and height in Options can be typed
+  with a comma, as in 2,500. That used to be ignored without a word.
 - In Sub20 Lite, the sound after a gap plays at the right time in videos with
   one sound track too. It used to come out early.
 - Sub20 Lite reads the length of `.ts` videos correctly, and a trimmed one no
@@ -42,14 +93,11 @@ What changed in each release. The format follows
   list you changed yourself is kept. The same size saved twice no longer stops
   the size picker and Settings from opening.
 - Sub20 Lite no longer shows a History button. It keeps no history.
-- The folder watch no longer gives up on a video for good when the disk was
-  full or the results folder was gone. It tries again the next time Sub20
-  starts, or when you change the watch's settings.
-- The fixed bitrate and the largest width and height in Options can be typed
-  with a comma, as in 2,500. That used to be ignored without a word.
-- When FFmpeg was slow to list what it can do, Sub20 could take every encoder
-  for missing, or leave HDR videos looking grey, until it was restarted. It
-  asks again now.
+
+### Changed
+
+- Clips under 30 seconds compressed to H.264 on an NVIDIA graphics card need a
+  second try less often, so most finish sooner.
 
 ## [0.9.7] - 2026-12-21
 
@@ -356,7 +404,8 @@ The first version, before any public release.
 - Folder watch, history, saved profiles, the FFmpeg log for each job.
 - A title bar drawn by the app on Windows.
 
-[Unreleased]: https://github.com/Y4dd/Sub20/compare/v0.9.7...HEAD
+[Unreleased]: https://github.com/Y4dd/Sub20/compare/v0.9.8...HEAD
+[0.9.8]: https://github.com/Y4dd/Sub20/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/Y4dd/Sub20/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/Y4dd/Sub20/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/Y4dd/Sub20/compare/v0.9.4...v0.9.5

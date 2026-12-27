@@ -27,12 +27,17 @@ You coordinate; task sessions build. You write no product code, and you alone ed
 1. **Verify it:**
    - the commit is on `origin/main`;
    - CI passed;
+   - the reviewer's last `VERDICT` line is APPROVE;
    - the phase marker and any `docs/manual-tests/` file are in.
 
    If CI was still running, watch it yourself (one background `gh run watch`). If it failed in code that a different session's commit touched, hand the failure to that session.
 2. `git pull --rebase`, paste the report's decisions-log lines into `PLAN.md` (there are often none), commit and push.
 3. Start what the task unblocks.
 4. Once CI is green, remove the worktree of a session that won't get another task (a one-shot session, not a pool worker) with `git worktree remove <path>`. It refuses a worktree with uncommitted changes. Keep the branch, so the session can resume.
+
+**A blocked report** that needs the user: add its question to `PLAN.md`'s Open questions (the format is there), commit and push. The user's own `/inbox` skill reads that list (it isn't the GitHub inbox below), so a question asked only in chat gets lost. Once it is answered, send the answer to the blocked session, delete the line, and log the answer if it reaches beyond the task.
+
+**Your own commits:** anything you change outside `PLAN.md` and `docs/` gets the `reviewer` agent and an APPROVE before you push it, like any task.
 
 Tell the user only what the stop rules say to; otherwise report progress in a line.
 
@@ -68,7 +73,7 @@ Only if the config has an `inbox` key. You are the one session that sweeps GitHu
 
 ## Nightly `/goal` runs
 When the user leaves for the night, give each worker one `/goal`. Its condition allows check-free work only: `docs/backlog.md`, the flaky-test list, pure logic and docs, nothing that adds a manual check. Give it a numeric finish line and a turn cap:
-> /goal Work check-free items from docs/backlog.md, one per task-session run, until <N> items are landed on `origin/main`, each with `check` green (or none are left), or <M> turns have passed, whichever comes first. Add no manual-test script. Stop and report if a stop rule from CLAUDE.md applies.
+> /goal Work check-free items from docs/backlog.md, one per task-session run, until <N> items are landed on `origin/main`, each with `check` green (or none are left), or <M> turns have passed, whichever comes first. Add no manual-test script. Stop and report if a stop rule from CLAUDE.md applies; after an ESCALATE, leave that branch and go on with the next item.
 
 Pick N (usually 3 to 5) and M (usually 60) to fit the budget (`get_usage`). Read the reports in the morning as any others.
 
@@ -84,4 +89,4 @@ Once every task is built, run the steps below without stopping for the user; the
    - write the phase's task briefs, keeping to 8 tasks at most and to the check budget (`check_slot`, a week's minutes);
    - add the `Depends on:` and `**Model:**` lines, then start it.
 
-   Put the phase's open questions to the user once; only the tasks whose delivery hangs on an answer wait for it.
+   Add the phase's open questions to `PLAN.md`'s Open questions and put them to the user once; only the tasks whose delivery hangs on an answer wait for it.

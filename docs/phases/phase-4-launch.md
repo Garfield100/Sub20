@@ -138,6 +138,7 @@ Plan 5's 5.3: a page on the site, through `Doc.astro`, written as a person expla
 | Next smaller picture, 720p or more, then the CPU at the planned picture | `plan.rs` `smaller`, `SMALLEST_STEP`; CLAUDE.md, Engine decisions; `record.md`, P2-T2 |
 | 1.5% over, 24.7 s through `libx264`; 720p at 95.4% in 18.2 s | `record.md`, P2-T2 |
 | Aims of 7, 7, 4 and 3%; over 20 → 3, 19 → 4, 3 → 0, 5 → 3 of 26 | `plan.rs` `first_aim_margin`; `record.md`, P2-T2 and "A first aim for the CPU encoders" |
+| `h264_nvenc` under 30 s: 0.6 s of video, 20% at most; over 193 → 66 of 304; 18 recordings | `plan.rs` `first_aim_margin`; `record.md`, "First tries on short clips" |
 | `libx265`'s one recording at about 6%, about 7% to bring it under | `record.md`, "A first aim for the CPU encoders" |
 | HEVC at 10 MB: 3 tries in 22.4 s, then 2 in 15.7 s | `record.md`, P2-T2 |
 | `h264_nvenc` under in 21 of 26; SVT-AV1 in all 26 | `record.md`, "First tries per encoder" |
@@ -188,14 +189,16 @@ Plan 5's 5.7 and 5.8. The drafts go in `docs/launch/`, one file each, written as
 - **Automated:** none; the drafts are prose. The Built line lists each draft's figures and their sources.
 - **Manual:** none.
 
-**The calendar, changed** (owner, 2026-12-21; P6-T7 writes it into `docs/launch/README.md`): one post a week, small places first, and a slipped week moves the rest.
-- **18 to 24 January 2027:** AlternativeTo, and the awesome-svelte pull request.
-- **Tue 26 January:** r/software or one game community, whichever's rules allow it.
+**The calendar, changed** (owner, 2026-12-21 and 2026-12-25; P6-T7 writes it into `docs/launch/README.md`): one post a week, small places first, and a slipped week moves the rest.
+- **18 to 24 January 2027:** the awesome-svelte pull request. (AlternativeTo moved to December, owner, 2026-12-23.)
+- **Wed 27 January:** r/software or one game community, whichever's rules allow it.
 - **Tue 2 February:** r/tauri or r/rust, one of them.
 - **Tue 9 February:** Show HN, only with a free hour that day and an account Hacker News lets post one.
 - **Tue 16 February:** r/discordapp or a game community.
-- **Thu 25 February:** look back, and go on or stop.
-- **Parked:** r/sveltejs, r/opensource, r/coolgithubprojects, Product Hunt, the short video, awesome-rust (its 50 stars), awesome-ffmpeg.
+- **Tue 23 February:** r/SideProject.
+- **Thu 4 March:** look back, and go on or stop.
+- **Dropped:** r/opensource, which bars projects made with AI.
+- **Parked:** r/sveltejs, r/coolgithubprojects, Product Hunt, the short video, awesome-rust (its 50 stars), awesome-ffmpeg.
 
 **Built:** 17 files in `docs/launch/` beside `beta-post.md`: the calendar (`README.md`) and one draft each for Show HN, eight Reddit posts (r/rust, r/sveltejs, r/tauri, r/opensource, r/software, r/coolgithubprojects, r/discordapp, and a template for a game community), AlternativeTo, Product Hunt, pull requests to awesome-svelte, awesome-rust and awesome-ffmpeg, a note that awesome-tauri takes no applications, and the PC video script. Each file's comment lists its figures and sources; all come from `record.md` or `CLAUDE.md` (P1-T2's table and window numbers, the first-try counts of 26 and the 7% aim, the 691 kbps floor, 24.7 s against 18.2 s, the generated hour at 481 MB, 37 minutes, the 20,971,000/20,972,000-byte upload, the nine NVIDIA clips at 88 to 99.7%) and the owner's Discord check (P2-T5, P2-T12). Decisions:
 - **Rules.** Hacker News's Show HN page and the awesome lists' contributing files were read on 2026-12-09 and are quoted with their links. Reddit (blocked in the browser pane, a login wall for plain requests), AlternativeTo and Product Hunt (403) refused automated access, so those drafts carry a marked `[[RULES]]` block saying so, to be filled the week of posting: rules read now would be stale by then anyway, and nothing was worked around.

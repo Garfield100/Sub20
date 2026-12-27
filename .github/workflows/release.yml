@@ -103,6 +103,7 @@ jobs:
           fi
 
       - name: Linux packages
+        timeout-minutes: 30
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -269,7 +270,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "v${{ needs.draft.outputs.version }}" feed/latest.json feed/SHA256SUMS.txt --clobber
-          # The notes again, now opening with "Which file do I need?" and the sizes.
+          # The notes again, now opening with "Download": the files and their sizes.
           gh release edit "v${{ needs.draft.outputs.version }}" --notes-file feed/notes.md
       - uses: actions/upload-artifact@v7
         with:

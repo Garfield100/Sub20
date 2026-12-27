@@ -97,8 +97,8 @@ if (new URLSearchParams(location.search).has("sound")) {
 }
 
 // ?short: every source gives out at two fifths of its length, as a copy that stopped does.
-// ?short=picture and ?short=sound: only that track does.
-const SHORT = new URLSearchParams(location.search).get("short") as "" | "picture" | "sound" | null;
+// ?short=picture and ?short=sound: only that track does. ?short=start: every trim begins in a gap.
+const SHORT = new URLSearchParams(location.search).get("short") as "" | "picture" | "sound" | "start" | null;
 
 const added = new Map<string, Demo>();
 /** Finished files, for cutting them. */
@@ -308,7 +308,7 @@ function simulate(id: string, job: CompressRequest, origin: "manual" | "watch" =
         output: inFolder(VIDEOS, `${name}.${job.options.container}`),
         sizeBytes: Math.round(plan.expectedBytes * 0.972), originalBytes: demo.info.sizeBytes,
         duration: plan.duration * (SHORT === "" ? 0.4 : 1), shortOf: SHORT === null ? null : plan.duration,
-        stopped: SHORT ? { track: SHORT, at: plan.duration * 0.4 } : null,
+        stopped: SHORT && SHORT !== "start" ? { track: SHORT, at: plan.duration * 0.4 } : null,
         width: plan.width, height: plan.height, videoKbps: plan.videoKbps, audioKbps: plan.audioKbps, encoder,
         hardware: encoder.endsWith("nvenc"), fellBackFrom: null, attempts: 1, elapsedSeconds: seconds,
         targetMb: job.options.targetMb, replacedOriginal: replace,
@@ -403,8 +403,6 @@ export const mockBackend: Backend = {
   },
   bootstrap: async () => ({
     settings: structuredClone(settings),
-    // `?noffmpeg` starts as a lean build on a computer without FFmpeg.
-    ffmpeg: noFfmpeg ? NO_FFMPEG : DEMO_FFMPEG,
     version: "0.1.0",
     bundled: false,
     ffmpegNotice: null,
@@ -418,7 +416,13 @@ export const mockBackend: Backend = {
       ? DEMOS.slice(0, 3).map((demo) => inFolder(VIDEOS, demo.name))
       : [],
   }),
-  ffmpegStatus: async () => (noFfmpeg ? NO_FFMPEG : DEMO_FFMPEG),
+  // `?noffmpeg` starts as a lean build on a computer without FFmpeg; `?slowffmpeg`, or `=8`,
+  // takes five or eight seconds to answer.
+  ffmpegStatus: async () => {
+    const slow = new URLSearchParams(location.search).get("slowffmpeg");
+    if (slow !== null) await new Promise((resolve) => setTimeout(resolve, (Number(slow) || 5) * 1000));
+    return noFfmpeg ? NO_FFMPEG : DEMO_FFMPEG;
+  },
   // `?noffmpeg=fail` makes the download fail halfway.
   downloadFfmpeg: async (onProgress) => {
     const size = 84 * 1048576;

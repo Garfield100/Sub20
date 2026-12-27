@@ -1,6 +1,6 @@
 // collect-release.mjs on fake bundles: every download renamed and keyed the
 // way the app asks for it (`update_key` in src-tauri/src/lib.rs), and the
-// release notes' table naming every file a person opens.
+// release notes' tables naming every file a person opens.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -58,7 +58,8 @@ describe('collect-release', () => {
   let latest: { platforms: Record<string, { url: string; signature: string }> }
   let notes: string
   let sums: string
-  const collected: string[] = []
+  // Everything release.yml puts on the draft from a build: all but the fragments.
+  const uploaded: string[] = []
 
   before(() => {
     work = mkdtempSync(join(tmpdir(), 'sub20-collect-'))
@@ -78,7 +79,7 @@ describe('collect-release', () => {
           env: { ...process.env, CARGO_TARGET_DIR: targetDir },
           stdio: 'pipe',
         })
-        collected.push(...readdirSync(out).filter((f) => !f.endsWith('.sig') && !f.endsWith('.json')))
+        uploaded.push(...readdirSync(out).filter((f) => !f.startsWith('fragment-')))
       }
     }
     run('manifest', '--version', '9.9.9', '--in', join(work, 'artifacts'), '--out', join(work, 'release'))
@@ -89,16 +90,21 @@ describe('collect-release', () => {
 
   after(() => rmSync(work, { recursive: true, force: true }))
 
-  it('renames each build so full and lean never collide', () => {
-    assert.deepEqual(collected.sort(), [
-      'Sub20-9.9.9-1.x86_64.rpm',
-      'Sub20-without-FFmpeg-9.9.9-1.x86_64.rpm',
-      'Sub20-without-FFmpeg_9.9.9_amd64.AppImage',
-      'Sub20-without-FFmpeg_9.9.9_amd64.deb',
-      'Sub20-without-FFmpeg_9.9.9_x64-setup.exe',
-      'Sub20_9.9.9_amd64.AppImage',
-      'Sub20_9.9.9_amd64.deb',
-      'Sub20_9.9.9_x64-setup.exe',
+  it('names each download by its system, with FFmpeg first in the ten files GitHub shows', () => {
+    const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    // As GitHub lists them: by name, whatever the case.
+    const listed = [...uploaded, 'latest.json', 'SHA256SUMS.txt'].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
+    assert.deepEqual(listed, [
+      'latest.json',
+      'SHA256SUMS.txt',
+      `Sub20-${version}-Fedora-openSUSE-x64.rpm`,
+      `Sub20-${version}-Linux-x64.AppImage`,
+      `Sub20-${version}-Ubuntu-Debian-x64.deb`,
+      `Sub20-${version}-Windows-x64-setup.exe`,
+      `Sub20-${version}-without-FFmpeg-Fedora-openSUSE-x64.rpm`,
+      `Sub20-${version}-without-FFmpeg-Linux-x64.AppImage`,
+      `Sub20-${version}-without-FFmpeg-Ubuntu-Debian-x64.deb`,
+      `Sub20-${version}-without-FFmpeg-Windows-x64-setup.exe`,
     ])
   })
 
@@ -117,17 +123,17 @@ describe('collect-release', () => {
     }
   })
 
-  it('links every download from the table in the notes, once', () => {
-    const table = notes.split('\n').filter((line) => line.startsWith('| ') && !line.startsWith('| ---'))
-    assert.equal(table.length, 1 + 4, 'a header and one row per kind of download')
-    for (const file of collected) {
-      const links = notes.split(`/releases/download/v9.9.9/${file})`).length - 1
-      assert.equal(links, 1, `${file} is linked ${links} times`)
+  it('links every download from the notes once, the ones without FFmpeg folded away', () => {
+    const [first, optional] = notes.split('<details>')
+    for (const file of uploaded) {
+      const links = (text: string) => text.split(`/releases/download/v9.9.9/${file})`).length - 1
+      const lean = file.includes('without-FFmpeg')
+      assert.deepEqual([links(first), links(optional)], lean ? [0, 1] : [1, 0], file)
     }
   })
 
-  it('lists every file and signature in SHA256SUMS.txt', () => {
+  it('lists every download in SHA256SUMS.txt', () => {
     const names = sums.trim().split('\n').map((line) => line.slice(66))
-    assert.deepEqual(names.sort(), [...collected, ...collected.map((f) => `${f}.sig`)].sort())
+    assert.deepEqual(names.sort(), [...uploaded].sort())
   })
 })

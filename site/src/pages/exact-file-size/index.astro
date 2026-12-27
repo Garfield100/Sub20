@@ -64,19 +64,21 @@ const code = (path: string) => `${GITHUB}/blob/main/${path}`;
   <p>On a generated 1080p clip at 20 MB, <code>h264_nvenc</code> came out 1.5% over, and its retry didn't shrink the file. When that went straight to <code>libx264</code>, the whole job took 24.7 seconds. Stepping down to 720p on the GPU, it landed at 95.4% of the limit in 18.2 seconds.</p>
 
   <h2>Aiming low on the first try</h2>
-  <p>A retry is a whole second encode, so the cheapest fix for an encoder that usually lands over is to ask it for a little less the first time. Each encoder's first try now aims under the planned bitrate by a margin measured on those 26 cases (<a href={code("crates/core/src/plan.rs")}><code>first_aim</code></a>):</p>
+  <p>A retry is a whole second encode, so the cheapest fix for an encoder that usually lands over is to ask it for a little less the first time. Each encoder's first try now aims under the planned bitrate by a measured margin (<a href={code("crates/core/src/plan.rs")}><code>first_aim</code></a>):</p>
   <div class="table-scroll">
     <table>
       <thead><tr><th scope="col">Encoder</th><th scope="col">Aims under by</th><th scope="col">Over, before</th><th scope="col">Over, after</th></tr></thead>
       <tbody>
         <tr><th scope="row"><code>hevc_nvenc</code></th><td>7%</td><td>20 of 26</td><td>3 of 26</td></tr>
         <tr><th scope="row"><code>av1_nvenc</code></th><td>7%</td><td>19 of 26</td><td>4 of 26</td></tr>
+        <tr><th scope="row"><code>h264_nvenc</code>, under 30 seconds</th><td>0.6 seconds of video, 20% at most</td><td>193 of 304</td><td>66 of 304</td></tr>
         <tr><th scope="row"><code>libx264</code></th><td>4%</td><td>3 of 26</td><td>0 of 26</td></tr>
         <tr><th scope="row"><code>libx265</code></th><td>3%</td><td>5 of 26</td><td>3 of 26</td></tr>
       </tbody>
     </table>
   </div>
-  <p>The margins are smaller than the worst miss on purpose. <code>libx265</code> misses one recording by about 6% at every size, and an aim that brought it under, about 7%, would take that much off every other clip as well; that recording keeps its retry instead. On whole jobs, an HEVC encode at 10 MB went from three tries in 22.4 seconds to two in 15.7. <code>h264_nvenc</code> and SVT-AV1 get no margin: the first landed under in 21 of the 26 cases, and the second in all 26.</p>
+  <p>The margins are smaller than the worst miss on purpose. <code>libx265</code> misses one recording by about 6% at every size, and an aim that brought it under, about 7%, would take that much off every other clip as well; that recording keeps its retry instead. On whole jobs, an HEVC encode at 10 MB went from three tries in 22.4 seconds to two in 15.7. SVT-AV1 gets no margin: it landed under in all 26.</p>
+  <p>Those 26 cases are whole clips of 30 seconds or more, and there <code>h264_nvenc</code> landed under in 21, so it gets no margin either. Short clips are different. On 304 first tries under 30 seconds, most of them parts of 18 recordings (23 December 2026), it went over in 193, by about the same half second of video however short the clip. So the shorter the clip, the lower it aims.</p>
 
   <h2>Choosing the picture</h2>
   <p>Before any of this, the planner picks a picture size. It rates each size on a ladder from 2160p down to 240p by kilobits per second per megapixel, weighted for the codec's efficiency and the frame rate: 550 looks good, under 220 looks rough. Good counts as good enough, a tie goes to the larger picture (to the smaller when every size looks rough), and the window says how the result should look before you compress.</p>

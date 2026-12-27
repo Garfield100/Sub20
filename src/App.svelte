@@ -204,15 +204,15 @@
     <KeysSheet />
   {/if}
 
-  {#if app.watch?.waiting}
-    <section class="pile" inert={app.sheet !== null} aria-label="Clips that arrived while Sub20 wasn't watching">
+  <!-- Not over a sheet, where it covered controls and couldn't be clicked; Settings mentions it. -->
+  {#if app.watch?.waiting && app.sheet === null}
+    <section class="pile" aria-label="Clips waiting in the watched folder">
       <p>
-        {plural(app.watch.waiting, "clip")} arrived in <strong title={app.watch.folder ?? ""}>{baseName(app.watch.folder ?? "the watched folder")}</strong>
-        while Sub20 wasn't watching.
+        {plural(app.watch.waiting, "clip is", "clips are")} waiting in <strong title={app.watch.folder ?? ""}>{baseName(app.watch.folder ?? "the watched folder")}</strong>.
       </p>
       <p class="links">
-        <button type="button" class="link" onclick={() => app.decidePile(true)}>Compress them</button>
-        <button type="button" class="link quiet" onclick={() => app.decidePile(false)}>Skip them</button>
+        <button type="button" class="link" onclick={() => app.decidePile(true)}>Compress {app.watch.waiting === 1 ? "it" : "them"}</button>
+        <button type="button" class="link quiet" onclick={() => app.decidePile(false)}>Skip {app.watch.waiting === 1 ? "it" : "them"}</button>
       </p>
     </section>
   {/if}

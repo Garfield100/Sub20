@@ -177,11 +177,12 @@ fn read_packets(text: &str) -> Vec<Packet> {
         .collect()
 }
 
-/// Where a result's picture and sound end, in seconds. Zero for one it
-/// doesn't have.
+/// Where a result's picture and sound end, and its picture begins, in seconds.
+/// Zero for one it doesn't have.
 #[cfg(any(feature = "engine", test))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Ends {
+    pub begins: f64,
     pub picture: f64,
     pub sound: f64,
 }
@@ -197,7 +198,8 @@ pub(crate) async fn ends(tools: &Tools, path: &Path) -> Result<Ends> {
 #[cfg(any(feature = "engine", test))]
 fn last_ends(packets: &[Packet]) -> Ends {
     let end = |track| packets.iter().filter(|p| p.track == Some(track)).fold(0.0, |last: f64, p| last.max(p.end));
-    Ends { picture: end(Track::Picture), sound: end(Track::Sound) }
+    let begins = packets.iter().filter(|p| p.track == Some(Track::Picture)).map(|p| p.start).reduce(f64::min);
+    Ends { begins: begins.unwrap_or(0.0), picture: end(Track::Picture), sound: end(Track::Sound) }
 }
 
 /// What a source states and really holds around the place where a result's
@@ -210,11 +212,10 @@ pub(crate) struct Held {
     pub packets: Vec<Packet>,
 }
 
-/// Where a source says a track begins and ends, if it does.
+/// Where a source says a track ends, if it does.
 #[cfg(any(feature = "engine", test))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Stated {
-    pub start: Option<f64>,
     pub end: Option<f64>,
 }
 
@@ -225,7 +226,7 @@ pub(crate) async fn held(tools: &Tools, path: &Path, sound: &[u32], start: f64, 
     let root = facts(tools, path).await?;
     let clock = root.pointer("/format/start_time").and_then(num).unwrap_or(0.0) + start;
     // It has an end, or FFprobe 9.0 now and then lists nothing and reports success.
-    let interval = format!("+{:.3}%{:.3}", (start + from).max(0.0), clock + until);
+    let interval = format!("{}%{:.3}", since(start + from), clock + until);
     Ok(read_held(&root, sound, clock, packets(tools, path, Some(&interval)).await?))
 }
 
@@ -243,10 +244,7 @@ fn read_held(root: &Value, sound: &[u32], clock: f64, mut packets: Vec<Packet>) 
             let tag = || stream.pointer("/tags/DURATION").and_then(Value::as_str).and_then(crate::timecode::parse);
             stream.get("duration").and_then(num).map(|length| start(stream).unwrap_or(0.0) + length).or_else(tag)
         };
-        Stated {
-            start: kept.iter().filter_map(|s| start(s)).reduce(f64::min).map(|t| t - clock),
-            end: kept.iter().filter_map(|s| end(s)).reduce(f64::max).map(|t| t - clock),
-        }
+        Stated { end: kept.iter().filter_map(|s| end(s)).reduce(f64::max).map(|t| t - clock) }
     };
     let is_kept =
         |stream: u32| picture.iter().chain(&sound).any(|s| s.get("index").and_then(num) == Some(f64::from(stream)));
@@ -256,6 +254,31 @@ fn read_held(root: &Value, sound: &[u32], clock: f64, mut packets: Vec<Packet>) 
         packet.track = packet.track.filter(|_| is_kept(packet.stream));
     }
     Held { picture: stated(&picture), sound: stated(&sound), packets }
+}
+
+/// The beginning of an interval in FFprobe's words, in seconds from the file's
+/// own. None for the very beginning: a seek there skips the keyframe that an
+/// MP4 cut without encoding has before it.
+#[cfg(feature = "engine")]
+fn since(from: f64) -> String {
+    if from < 0.001 {
+        String::new()
+    } else {
+        format!("+{from:.3}")
+    }
+}
+
+/// When the next `count` frames `from` a moment on are shown, in seconds from
+/// the file's beginning. The very first says when the picture begins: FFprobe
+/// states 0 for an MKV or a `.ts` whose picture begins later than it looked.
+#[cfg(feature = "engine")]
+pub(crate) async fn frames(tools: &Tools, path: &Path, from: f64, count: u32) -> Option<Vec<f64>> {
+    let interval = format!("{}%+#{count}", since(from));
+    let entries = "format=start_time:packet=codec_type,stream_index,pts_time,dts_time,duration_time";
+    let args = ["-select_streams", "V:0", "-show_entries", entries, "-of", "csv", "-read_intervals", &interval];
+    let listed = ask(tools, path, 120, &args).await.ok()?;
+    let clock = listed.lines().find_map(|line| line.trim().strip_prefix("format,")?.parse().ok()).unwrap_or(0.0);
+    Some(read_packets(&listed).iter().map(|packet| packet.start - clock).collect())
 }
 
 /// Where to start decoding an MPEG stream to show it from `start`. FFmpeg
@@ -572,7 +595,7 @@ mod tests {
         let text = "packet,video,0,4.9,4.8,0.1\npacket,video,0,11.9,4.9,0.1,\npacket,audio,1,N/A,11.5,0.5\r\npacket,data,2,0.0,0.0,20.0\npacket,video,0,N/A,N/A,N/A\nformat,1.4\n";
         let packets = read_packets(text);
         assert_eq!(packets.len(), 4, "one without a time is left out: {packets:?}");
-        assert_eq!(last_ends(&packets), Ends { picture: 12.0, sound: 12.0 });
+        assert_eq!(last_ends(&packets), Ends { begins: 4.9, picture: 12.0, sound: 12.0 });
         assert_eq!(last_ends(&packets[..2]).sound, 0.0, "no sound");
         assert_eq!(last_ends(&read_packets("")), Ends::default());
     }
@@ -593,8 +616,8 @@ mod tests {
         );
         // The part kept begins two seconds in, and the file's clock at one.
         let held = read_held(&root, &[0], 3.0, listed.clone());
-        assert_eq!(held.picture, Stated { start: Some(-1.5), end: Some(6.5) });
-        assert_eq!(held.sound, Stated { start: Some(-2.0), end: Some(10.0) });
+        assert_eq!(held.picture, Stated { end: Some(6.5) });
+        assert_eq!(held.sound, Stated { end: Some(10.0) });
         assert_eq!(
             held.packets.iter().map(|p| p.track).collect::<Vec<_>>(),
             [Some(Track::Picture), Some(Track::Sound), None, None]

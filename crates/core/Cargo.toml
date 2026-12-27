@@ -35,6 +35,10 @@ tempfile = "3"
 name = "e2e"
 required-features = ["engine"]
 
+[[test]]
+name = "already_there"
+required-features = ["engine"]
+
 [[example]]
 name = "compress"
 required-features = ["engine"]

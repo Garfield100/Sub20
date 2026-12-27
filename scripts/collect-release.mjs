@@ -1,5 +1,5 @@
-// Gathers one build's installers for the release, under names that can't
-// collide with the other builds', and writes what the update feed and the
+// Gathers one build's installers for the release, under names that say which
+// system each is for and can't collide with the other builds', and writes what the update feed and the
 // checksum list need to know about them.
 //
 // Usage:
@@ -24,14 +24,15 @@ import { parseArgs } from "node:util";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "Y4dd/Sub20";
 
-// The rows of the download table in the release notes: the file of each build
-// that a person on that system opens. The rest (.sig) are for
-// the updater (the deb and rpm are both a row here and an update).
+// The rows of the download tables in the release notes: the file of each build
+// that a person on that system opens, and what its name calls the system.
+// GitHub lists a release's files by name, whatever the case, and folds the list
+// after the tenth, so every `name` has to sort before "without-FFmpeg".
 const ROWS = [
-  { os: "windows", system: "Windows (64-bit)", kind: "Installer (.exe)", file: /-setup\.exe$/ },
-  { os: "linux", system: "Ubuntu, Debian, Mint", kind: "Package (.deb)", file: /\.deb$/ },
-  { os: "linux", system: "Fedora, openSUSE", kind: "Package (.rpm)", file: /\.rpm$/ },
-  { os: "linux", system: "Other Linux", kind: "AppImage", file: /\.AppImage$/ },
+  { os: "windows", system: "Windows (64-bit)", kind: "Installer (.exe)", file: /-setup\.exe$/, name: "Windows" },
+  { os: "linux", system: "Ubuntu, Debian, Mint", kind: "Package (.deb)", file: /\.deb$/, name: "Ubuntu-Debian" },
+  { os: "linux", system: "Fedora, openSUSE", kind: "Package (.rpm)", file: /\.rpm$/, name: "Fedora-openSUSE" },
+  { os: "linux", system: "Other Linux", kind: "AppImage", file: /\.AppImage$/, name: "Linux" },
 ];
 
 const [command, ...rest] = process.argv.slice(2);
@@ -61,7 +62,8 @@ function collect() {
   const bundle = args.bundle ? resolve(args.bundle) : join(targetDir, target, "release", "bundle");
   if (!existsSync(bundle)) fail(`No bundle folder at ${bundle}. Build first.`);
 
-  const name = flavor === "lean" ? "Sub20-without-FFmpeg" : "Sub20";
+  const name = `Sub20-${version}${flavor === "lean" ? "-without-FFmpeg" : ""}`;
+  const arch = target.startsWith("x86_64") ? "x64" : target.split("-")[0];
   const os = target.includes("windows") ? "windows" : "linux";
   // The keys the app asks the feed for (`update_key` in src-tauri/src/lib.rs):
   // on Linux each package updates from its own kind, since the updater
@@ -83,9 +85,9 @@ function collect() {
 
   for (const file of walk(bundle)) {
     const base = file.split(/[\\/]/).pop();
-    let renamed;
-    if (/\.(exe|AppImage|deb|rpm)$/.test(base) && base.startsWith("Sub20")) renamed = base.replace(/^Sub20/, name);
-    else continue;
+    const row = ROWS.find((r) => r.file.test(base));
+    if (!row || !base.startsWith("Sub20")) continue;
+    const renamed = `${name}-${row.name}-${arch}${base.match(row.file)[0]}`;
 
     copyFileSync(file, join(out, renamed));
     files.push({ name: renamed, sha256: sha256(join(out, renamed)), bytes: statSync(join(out, renamed)).size });
@@ -94,8 +96,7 @@ function collect() {
     if (updates) {
       const sig = `${file}.sig`;
       if (!existsSync(sig)) fail(`${base} has no updater signature. Is TAURI_SIGNING_PRIVATE_KEY set?`);
-      copyFileSync(sig, join(out, `${renamed}.sig`));
-      files.push({ name: `${renamed}.sig`, sha256: sha256(sig), bytes: statSync(sig).size });
+      // Only its text, in latest.json: as files they would push downloads out of GitHub's first ten.
       updaters.push({ platform: updates, file: renamed, signature: readFileSync(sig, "utf8").trim() });
     }
   }
@@ -139,41 +140,42 @@ function manifest() {
   console.log(`latest.json: ${Object.keys(platforms).sort().join(", ")}`);
 }
 
-/** "Which file do I need?": the downloads as a table, with their sizes. */
+/** "Download": Sub20 for each system, with its size, and the ones without FFmpeg folded away below. */
 function guide(version, fragments) {
-  const link = (row, file) => {
-    const mib = file.bytes / 1048576;
-    const size = mib < 10 ? mib.toFixed(1) : Math.round(mib);
-    return `[${row.kind}](https://github.com/${REPO}/releases/download/v${version}/${file.name}), ${size} MB`;
+  const table = (flavor) => {
+    const rows = ROWS.flatMap((row) => {
+      const file = fragments
+        .find((f) => f.os === row.os && f.flavor === flavor)
+        ?.files.find((f) => row.file.test(f.name));
+      if (!file) return [];
+      const mib = file.bytes / 1048576;
+      const size = mib < 10 ? mib.toFixed(1) : Math.round(mib);
+      const url = `https://github.com/${REPO}/releases/download/v${version}/${file.name}`;
+      return `| ${row.system} | [${row.kind}](${url}), ${size} MB |`;
+    });
+    return ["| Your system | Download |", "| --- | --- |", ...rows];
   };
-  const pick = (row, flavor) => {
-    const fragment = fragments.find((f) => f.os === row.os && f.flavor === flavor);
-    const file = fragment?.files.find((f) => row.file.test(f.name));
-    return file ? link(row, file) : "";
-  };
-  const rows = ROWS.map((row) => [row, pick(row, "full"), pick(row, "lean")])
-    .filter(([, full, lean]) => full || lean)
-    .map(([row, full, lean]) => `| ${row.system} | ${full} | ${lean} |`);
   return [
-    "## Which file do I need?",
+    "## Download",
     "",
-    "Most people want **Sub20**: it has FFmpeg, which does the compressing, built in.",
-    "**Sub20 without FFmpeg** is a smaller download. It uses the FFmpeg already on",
-    "your computer, or offers to download it the first time it opens.",
+    ...table("full"),
     "",
-    "| Your system | Sub20 | Sub20 without FFmpeg |",
-    "| --- | --- | --- |",
-    ...rows,
+    "FFmpeg, which does the compressing, is built in.",
     "",
-    "Windows warns the first time you open Sub20, because it isn't code-signed",
-    `(signing is planned); the [README](https://github.com/${REPO}#install) says how to open it, and the`,
-    "[code signing policy](https://y4dd.github.io/Sub20/code-signing/) says more.",
+    "<details>",
+    "<summary>Optional: smaller downloads without FFmpeg</summary>",
     "",
-    "Sub20's automated tests pass on Linux, but nobody has tried the installed app",
-    "on a Linux desktop yet.",
+    "These use the FFmpeg already on your computer, or offer to download it the first time Sub20 opens.",
     "",
-    "The `.sig` and `latest.json` files are for Sub20's updater, and",
-    "`SHA256SUMS.txt` lists every file's fingerprint.",
+    ...table("lean"),
+    "",
+    "</details>",
+    "",
+    "**Windows warns you the first time:** click **More info**, then **Run anyway**. Sub20 isn't code-signed yet" +
+      " ([code signing policy](https://y4dd.github.io/Sub20/code-signing/)).",
+    "",
+    "**Linux is untested:** the automated tests pass, but nobody has tried the installed app on a Linux desktop yet." +
+      " Make the AppImage executable first: `chmod +x Sub20*.AppImage`.",
   ].join("\n");
 }
 

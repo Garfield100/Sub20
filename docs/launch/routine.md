@@ -135,7 +135,7 @@ npm run stats
 npm run stats -- --since 2026-12-20
 ```
 
-It makes one set of calls (the repository, its releases, its issues, and discussions when a token is available) and never polls or retries; if GitHub refuses a call, it stops and says when the limit resets. A token (`GITHUB_TOKEN`, or the one `gh` holds) is only needed for discussions. Downloads are GitHub's own counts; the update feed (`latest.json`), the signatures and the checksums are counted apart from the installers, since the update check reads them. The `ffmpeg-…` pre-release is the app's own FFmpeg download, and its "installers" include its source archives and build scripts. Run it for the calendar's look back on Thursday 25 February 2027, and whenever you want to know.
+It makes one set of calls (the repository, its releases, its issues, and discussions when a token is available) and never polls or retries; if GitHub refuses a call, it stops and says when the limit resets. A token (`GITHUB_TOKEN`, or the one `gh` holds) is only needed for discussions. Downloads are GitHub's own counts; the update feed (`latest.json`), the signatures and the checksums are counted apart from the installers, since the update check reads them. The `ffmpeg-…` pre-release is the app's own FFmpeg download, and its "installers" include its source archives and build scripts. Run it for the calendar's look back on Thursday 4 March 2027, and whenever you want to know.
 
 ## Opening the five issues
 

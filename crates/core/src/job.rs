@@ -219,8 +219,11 @@ pub struct JobResult {
     pub original_bytes: u64,
     /// Length of the result in seconds (after trimming).
     pub duration: f64,
-    /// The length it was to have, when the source gave out clearly before it:
-    /// the result is saved, and the original kept whatever the settings say.
+    /// The length it was to have, when the source gave out clearly before it or
+    /// the result has no picture at all: it is saved, and the original kept
+    /// whatever the settings say. Also set on one as long as planned, without
+    /// `stopped`, when the trim begins in a gap of the picture, so that it may
+    /// begin with a later one.
     #[serde(default)]
     pub short_of: Option<f64>,
     /// Set with `short_of` when the result is as long as planned and only one

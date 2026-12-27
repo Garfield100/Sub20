@@ -145,7 +145,7 @@ what the sheet says.
 7. Switch **Compress new videos straight away** on, close the window,
    choose **Pause watching** in the tray, and save six clips (or copy six
    videos into the folder). Then choose **Resume watching**. *Expected:* a
-   notice says 6 clips arrived while Sub20 wasn't watching. Click it: the
+   notice says 6 clips are waiting in the watched folder. Click it: the
    window opens and asks whether to compress or skip them.
 8. When an update is out, with the window closed: right-click the tray
    icon. *Expected:* **Update to x.y.z** is in the menu. Choose it.

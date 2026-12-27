@@ -206,12 +206,13 @@
     wantsSound && !clip.info.hasAudio && clip.info.unreadableAudio.length ? "Sub20 can't read this video's sound, so the result has none." : "",
   );
 
-  /** The source gave out before the end, so what was saved does too, or only its picture or its sound. */
+  /** The source gave out before the end, so what was saved does too, or only its picture or its sound. Or the trim begins in a gap. */
   const endsEarly = $derived.by(() => {
     const { shortOf, stopped, duration } = clip.result ?? {};
     if (!shortOf || !duration) return "";
+    if (!stopped && duration >= shortOf) return "The trim begins where the video stands still or is damaged, so the result may start with the wrong picture. The original is kept.";
     const what = stopped ? `The ${stopped.track} stops ${span(duration - stopped.at)} before the end.` : `The result ends ${span(shortOf - duration)} early.`;
-    return `${what} The video may be damaged. The original is kept.`;
+    return `${what} The video may be damaged${stopped ? "" : " or stand still there"}. The original is kept.`;
   });
 
   const LOOK = {

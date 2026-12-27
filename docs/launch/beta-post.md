@@ -1,6 +1,6 @@
 # The beta message
 
-For finding testers before 1.0. **It can go out now:** 0.9.7 is published, and 0.9.6 kept a clip's location in the compressed file. The wait for testers ends on 10 January 2027 with whatever has come in.
+For finding testers before 1.0. **It can go out now:** 0.9.8 is published, and 0.9.6 kept a clip's location in the compressed file. The wait for testers ends on 10 January 2027 with whatever has come in.
 
 It asks for five minutes, not a week. Change anything that doesn't sound like you.
 
@@ -9,16 +9,19 @@ It asks for five minutes, not a week. Change anything that doesn't sound like yo
 > hey, new version of Sub20 is out. could you run one clip through it and tell me if it looks right, and what graphics card you have?
 > https://github.com/Y4dd/Sub20/releases/latest
 
-## 2. A Discord server you're in
+## 2. Friends who share clips
 
-Read the server's rules first. If self-promotion has a channel, use it; if you aren't sure, ask a moderator.
+One at a time, not a post in a server. Pick the ones who often send clips, whichever graphics card they have.
 
-> I got tired of trimming and re-encoding clips just to get them under Discord's limit, so I made an app that does both. It's called Sub20, it's free and open source, and your clips never leave your PC.
->
-> Could a few of you try it on one clip? I've only tested it on NVIDIA, so AMD and Intel would help the most. Just tell me if it worked and what card you have.
->
-> https://github.com/Y4dd/Sub20/releases/latest
-> (Windows will complain that it isn't signed. Click More info, then Run anyway.)
+> you send clips on discord a lot, right? I made a thing that trims them and gets them under the 20 MB limit. want to try it on your next one and tell me what annoys you? you can try it in the browser first, nothing to install: https://y4dd.github.io/Sub20/app/
+
+If they like it, send the app: `https://github.com/Y4dd/Sub20/releases/latest` (Windows complains that it isn't signed: More info, then Run anyway).
+
+Two questions are worth more than any post:
+- **To the friend who still uses it:** "what made you keep it, and what did you do before?"
+- **To anyone who tried it once:** "what did you use for your last clip instead?"
+
+**Not in servers where you're new.** A stranger's link to an unsigned installer looks like malware, and moderators treat it that way. In a server that knows you, ask a moderator first, and link the browser version, never a download.
 
 ## 3. A "help wanted" issue on GitHub
 
@@ -26,7 +29,7 @@ Strangers have already picked up issues here and had their changes merged, so th
 
 **Title:** Does Sub20 encode on your Intel or AMD graphics card?
 
-> **Where:** Sub20 0.9.7 or later, on a computer with an Intel or AMD graphics card.
+> **Where:** Sub20 0.9.8 or later, on a computer with an Intel or AMD graphics card.
 >
 > **What happens:** nobody has seen these encoders finish a job in Sub20. Only NVIDIA has been tried. If one fails, the CPU takes over, so nothing is lost, but it's slower.
 >
@@ -43,4 +46,4 @@ Strangers have already picked up issues here and had their changes merged, so th
 
 ## A subreddit
 
-Not before 1.0. Reddit's rules couldn't be read for this file, and the weekly posts from 26 January cover it (`README.md`).
+Not before 1.0. Reddit's rules couldn't be read for this file, and the weekly posts from 27 January cover it (`README.md`).
