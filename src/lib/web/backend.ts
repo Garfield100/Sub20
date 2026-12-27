@@ -149,14 +149,7 @@ async function run(job: Job) {
     for (const note of plan.notes) emit({ type: "log", id, line: note });
     emit({ type: "progress", id, phase: "analyzing", percent: 0, speed: null, etaSeconds: null, outBytes: 0 });
     let started = false;
-    const settings = {
-      bitrateMode: "constant",
-      quantizer: request.options.cq ?? undefined,
-      hardware: "no-preference",
-      mixAudio: request.options.mixAudio,
-      toneMap: true,
-      codec,
-    } as const;
+    const settings = { bitrateMode: "constant", hardware: "no-preference", mixAudio: request.options.mixAudio, toneMap: true, codec } as const;
     const fitted = await fit(file, source, plan, settings, {
       signal: job.stop.signal,
       onProgress: (_attempt, fraction) => {
@@ -175,12 +168,9 @@ async function run(job: Job) {
     const output = `result-${id}/${name}`;
     results.keep(output, fitted.blob, fitted.drop);
     const last = fitted.attempts[fitted.attempts.length - 1];
-    const videoKbps = last.quantizer === undefined
-      ? last.videoKbps
-      : Math.max(0, Math.round((fitted.blob.size * 8) / 1000 / fitted.plan.duration - (fitted.audio ? plan.audioKbps : 0)));
     const result: JobResult = {
       output, sizeBytes: fitted.blob.size, originalBytes: file.size, duration: fitted.plan.duration, shortOf: null, stopped: null,
-      width: fitted.plan.width, height: fitted.plan.height, videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
+      width: fitted.plan.width, height: fitted.plan.height, videoKbps: last.videoKbps, audioKbps: fitted.audio ? plan.audioKbps : 0,
       encoder: fitted.hardware ? gpuName(codec) : cpuName(codec), hardware: fitted.hardware, fellBackFrom: null, attempts: fitted.attempts.length,
       elapsedSeconds: (performance.now() - began) / 1000, targetMb: request.options.targetMb, replacedOriginal: false,
     };
@@ -244,9 +234,7 @@ async function takeShared(): Promise<string[]> {
 async function report(): Promise<Report> {
   const here = await codecsHere();
   const status = (codec: Codec): EncoderStatus => ({
-    name: gpuName(codec), label: "Browser encoder", codec, family: "cpu", familyLabel: "This browser",
-    // Mediabunny gets the quantizer and falls back to bitrate if this browser refuses it.
-    supportsCq: true,
+    name: gpuName(codec), label: "Browser encoder", codec, family: "cpu", familyLabel: "This browser", supportsCq: false,
     state: here.includes(codec) ? "works" : "missing", detail: here.includes(codec) ? null : "This browser can't encode it", device: null,
   });
   return {

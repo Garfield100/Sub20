@@ -306,6 +306,7 @@
         </div>
       </div>
 
+      {#if backend.can.encoders}
       <div class="row">
         <label for="opt-cq" class="label">Constant quality</label>
         <div>
@@ -339,6 +340,7 @@
           </p>
         </div>
       </div>
+      {/if}
 
       {#if res === "custom" || (!o.autoResolution && (o.maxWidth || o.maxHeight))}
         <div class="row">
