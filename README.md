@@ -46,9 +46,7 @@ New clips join the list by themselves, ready to trim. When Sub20 finds the NVIDI
 - **On your graphics card:** H.264, HEVC and AV1, or on the processor when the card can't.
 - **Your mic is kept** when OBS or the NVIDIA app records it on its own track.
 - **HDR clips** come out in ordinary colour, not grey.
-- **Constant quality first, optionally:** try a quality-based encode before
-  normal size fitting; an over-limit result falls back to the usual retries.
-  [Details](docs/using-sub20.md#constant-quality-first).
+- **Quality first, if you like:** a short clip can come out well under the limit instead of filling it. [How it works](docs/using-sub20.md#quality-first).
 - **Too long after all?** Cut a finished clip shorter without compressing it again.
 
 [Everything else it does, and the keyboard shortcuts](docs/using-sub20.md)

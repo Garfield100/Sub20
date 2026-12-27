@@ -8,11 +8,10 @@ What changed in each release. The format follows
 
 ### Added
 
-- Optional constant-quality first encoding on desktop and Lite. Enable it in
-  Options and choose a CQ/CRF value from 1 to 51. Attempts that exceed their
-  size ceiling are stopped and fall back to normal size fitting with its full
-  retry budget. It is off by default, and the chosen slider value is kept while
-  it is off.
+- "Try a set quality first" in Options, under More: a short clip can come out
+  well under the limit instead of filling it. If it comes out too big, Sub20
+  fits it to the size as usual. It is off by default, for H.264 and HEVC on the
+  processor, NVIDIA cards and VAAPI, and not in Sub20 Lite.
 
 ## [0.9.8] - 2026-12-23
 

@@ -226,7 +226,7 @@
     if (!clip.plan) return "";
     const normal = bitrate(clip.plan.videoKbps);
     const cq = cqAttempt(app.options, app.report, new Set(app.settings?.disabledEncoders ?? []));
-    return cq !== null ? `CQ ${cq} first, ${normal} fallback` : normal;
+    return cq !== null ? `quality ${cq} first, ${normal} if too big` : normal;
   });
 
   const thumb = $derived(clip.thumbs[Math.floor(clip.thumbs.length / 2)] || null);

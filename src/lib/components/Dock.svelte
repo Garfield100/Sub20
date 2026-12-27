@@ -74,7 +74,7 @@
     if (o.maxFps) parts.push(`${plain(o.maxFps)} fps at most`);
     if (o.audio === "none") parts.push("no sound");
     if (o.effort === "max") parts.push("best quality");
-    if (cq !== null) parts.push(`CQ ${cq} first`);
+    if (cq !== null) parts.push(`quality ${cq} first`);
     return parts.join(", ");
   });
 

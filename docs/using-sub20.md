@@ -93,24 +93,23 @@ switch on **Look inside subfolders too**.
   passes. It still aims at the size.
 - 1 MB is 1024 × 1024 bytes, the unit Discord counts its limit in.
 
-### Constant quality first
+### Quality first
 
-Enable **Options → More → Constant quality** and choose a CQ/CRF value from 1
-to 51 (lower is better; 20 is the default) to try one quality-based encode
-before the bitrate planner. Desktop and Lite stop an attempt once it exceeds
-its size ceiling rather than waiting for an arbitrarily large result. On
-desktop, when the source needs less than the target, the plan's lower expected
-size is the ceiling. A result within the ceiling is kept, even when it is much
-smaller than the limit. A miss is discarded and normal size fitting takes over
-with its full retry budget, so a miss costs an extra encode. It is off by
-default; fixed-bitrate and sound-only jobs ignore it. The normal fallback still
-uses two passes at the top effort setting on x264 and x265.
+Sub20 normally aims a video at the size limit, so even a short clip fills it.
+Turn on **Options → More → Try a set quality first** and it first encodes once
+at the picture quality you set, whatever size that gives:
 
-Desktop CQ mappings currently cover x264, x265, SVT-AV1, AOM-AV1, NVENC, and
-H.264/HEVC VAAPI. Other desktop encoders use the normal path directly rather
-than guessing at unsupported flags. Lite passes the quantizer to Mediabunny
-with a bitrate compatibility fallback; browser support varies. In both cases,
-the finished file is measured and an over-limit result is never saved.
+- If the result fits, it is kept, even when it is much smaller than the limit.
+- If it grows past the limit, or past what the source needs, Sub20 stops it and
+  fits the video to the size as usual. That costs the time of one more try.
+
+The slider goes from 1 to 51, and lower looks better; it starts at 20. This is
+what other tools call constant quality, CRF or CQ. The same number doesn't look
+exactly the same on every encoder.
+
+It is off by default, and a fixed bitrate or a sound-only job ignores it. It
+works for H.264 and HEVC on the processor, NVIDIA cards and VAAPI. Other
+encoders, AV1 and Sub20 Lite go straight to the size.
 
 ## Encoders and FFmpeg
 

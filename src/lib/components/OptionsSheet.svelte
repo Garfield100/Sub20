@@ -37,7 +37,7 @@
     "A little slower, a little sharper.",
     "Slower and sharper.",
     "Slow. Noticeably better on busy footage.",
-    "Slowest. Normal size fitting studies the whole video first on the CPU, then encodes it.",
+    "Slowest. On the CPU it studies the whole video first, then encodes it.",
   ];
 
   type Res = "auto" | "original" | 1080 | 720 | 480 | "custom";
@@ -64,6 +64,14 @@
   const cqUnsupported = $derived(chosen !== null && !chosen.supportsCq);
   const cqDisabled = $derived(cqUnavailable || cqUnsupported);
   const cqEnabled = $derived(o.cq !== null && !cqDisabled);
+  /** Why it can't be used now, in place of a silent grey switch. */
+  const cqWhy = $derived(
+    o.audioOnly ? "There is no picture to set a quality for."
+    : o.videoKbps ? "Not used with a fixed bitrate."
+    : !cqUnsupported ? ""
+    : o.codec === "av1" ? "Not available for AV1 yet."
+    : `Not available on ${chosen?.familyLabel} (${chosen?.name}) yet.`,
+  );
 
   function setCqEnabled(enabled: boolean) {
     if (cqDisabled) return;
@@ -308,12 +316,13 @@
 
       {#if backend.can.encoders}
       <div class="row">
-        <label for="opt-cq" class="label">Constant quality</label>
+        <span class="label">Quality first</span>
         <div>
           <Toggle checked={cqEnabled} disabled={cqDisabled} onchange={setCqEnabled}>
-            Enable constant quality first
+            Try a set quality first
+            <small>A short clip can come out well under the limit. If it comes out too big, Sub20 fits it to the size as usual, which takes longer.</small>
           </Toggle>
-          <div class="cq-slider">
+          <div class="cq-slider" title="Known as constant quality, CRF or CQ. Lower numbers look better and make bigger files.">
             <input
               id="opt-cq"
               type="range"
@@ -322,22 +331,15 @@
               step="1"
               value={cqValue}
               disabled={cqDisabled}
-              aria-describedby="cq-note"
-              aria-valuetext={`CQ ${cqValue}; lower values mean better quality`}
+              aria-label="Picture quality"
+              aria-describedby={cqWhy ? "cq-note" : undefined}
+              aria-valuetext={`${cqValue}, lower looks better`}
               oninput={(event) => setCqValue(Number(event.currentTarget.value))}
             />
-            <output for="opt-cq" aria-hidden="true">CQ {cqValue}</output>
+            <output for="opt-cq" aria-hidden="true">{cqValue}</output>
+            <p class="ends" aria-hidden="true"><span>Looks better</span><span>Smaller file</span></p>
           </div>
-          <p id="cq-note" class="note">
-            Lower CQ/CRF values mean better quality ({MIN_CQ}–{MAX_CQ}; 20 by default). A result over its size ceiling falls back to normal size fitting.
-            {#if cqUnavailable}
-              Fixed bitrate and sound-only jobs ignore CQ; your value is kept but the attempt is off.
-            {:else if cqUnsupported}
-              {chosen?.name} has no confirmed CQ mode, so normal size fitting is used. Your value is kept for a supported encoder.
-            {:else if !chosen}
-              Encoder support is still being detected.
-            {/if}
-          </p>
+          {#if cqWhy}<p id="cq-note" class="note">{cqWhy}</p>{/if}
         </div>
       </div>
       {/if}
@@ -503,7 +505,7 @@
 
   .cq-slider {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr) 24px;
     align-items: center;
     gap: 12px;
     margin-top: 8px;
@@ -517,6 +519,14 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  .cq-slider .ends {
+    display: flex;
+    justify-content: space-between;
+    margin: -8px 0 0;
+    color: var(--muted);
+    font-size: var(--step--1);
   }
 
   details {
@@ -541,7 +551,8 @@
     margin-top: 22px;
   }
 
-  .toggles small {
+  .toggles small,
+  .row small {
     display: block;
     color: var(--muted);
     font-size: var(--step--1);
