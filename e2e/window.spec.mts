@@ -155,6 +155,7 @@ describe("the window with the demo clips (?clips)", () => {
       return text.length > 0 && !text.includes(" first");
     });
     assert.doesNotMatch(await page.getByRole("list", { name: "What will come out" }).innerText(), / first/);
+    assert.equal(await page.locator("ul.plan .verdict").count(), 1, "normal size fitting has a verdict");
 
     await page.evaluate(async () => {
       const url = "/src/lib/app.svelte.ts";
@@ -171,6 +172,7 @@ describe("the window with the demo clips (?clips)", () => {
       (document.querySelector("ul.plan[aria-label='What will come out']")?.textContent ?? "").includes("quality 28 first"),
     );
     assert.match(await page.getByRole("list", { name: "What will come out" }).innerText(), /quality 28 first/);
+    assert.equal(await page.locator("ul.plan .verdict").count(), 0, "the bitrate's verdict isn't the set quality's");
 
     assert.deepEqual(errors, []);
     await page.close();

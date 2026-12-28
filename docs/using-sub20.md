@@ -105,7 +105,8 @@ at the picture quality you set, whatever size that gives:
 
 The slider goes from 1 to 51, and lower looks better; it starts at 20. This is
 what other tools call constant quality, CRF or CQ. The same number doesn't look
-exactly the same on every encoder.
+exactly the same on every encoder. Sub20 can't tell beforehand how it will look, so
+the "Should look good" under the video is left out.
 
 It is off by default, and a fixed bitrate or a sound-only job ignores it. It
 works for H.264 and HEVC on the processor, NVIDIA cards and VAAPI. Other

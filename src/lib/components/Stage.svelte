@@ -222,12 +222,14 @@
     rough: "Rough: trim it shorter or raise the size",
   } as const;
 
+  const cq = $derived(cqAttempt(app.options, app.report, new Set(app.settings?.disabledEncoders ?? [])));
   const rate = $derived.by(() => {
     if (!clip.plan) return "";
     const normal = bitrate(clip.plan.videoKbps);
-    const cq = cqAttempt(app.options, app.report, new Set(app.settings?.disabledEncoders ?? []));
     return cq !== null ? `quality ${cq} first, ${normal} if too big` : normal;
   });
+  /** How it should look. Judged from the bitrate, so it says nothing of a quality tried first. */
+  const look = $derived(clip.plan && cq === null ? LOOK[clip.plan.quality] : "");
 
   const thumb = $derived(clip.thumbs[Math.floor(clip.thumbs.length / 2)] || null);
   const copyKey = navigator.platform.toLowerCase().includes("mac") ? "⌘C" : "Ctrl+C";
@@ -273,10 +275,10 @@
     if (clip.status === "failed") return now(clip.error ?? "It failed.");
     if (clip.planError) return settled(clip.planError);
     if (clip.plan) {
-      const look = app.options.audioOnly
+      const what = app.options.audioOnly
         ? `sound only, about ${megabytes(clip.plan.expectedBytes)}`
-        : `${resolution(clip.plan.width, clip.plan.height)}, ${CODEC_LABEL[app.options.codec]}, ${rate}. ${LOOK[clip.plan.quality]}`;
-      return settled(`${clip.status === "canceled" ? "Canceled. " : ""}${span(clip.kept)}${clip.trimmed ? ` of ${span(clip.duration)}` : ""}, ${look}.`);
+        : `${resolution(clip.plan.width, clip.plan.height)}, ${CODEC_LABEL[app.options.codec]}, ${rate}${look && `. ${look}`}`;
+      return settled(`${clip.status === "canceled" ? "Canceled. " : ""}${span(clip.kept)}${clip.trimmed ? ` of ${span(clip.duration)}` : ""}, ${what}.`);
     }
     return now("");
   });
@@ -565,7 +567,7 @@
           {:else}
             <li><b>{resolution(clip.plan.width, clip.plan.height)}</b></li>
             <li class="muted">{CODEC_LABEL[app.options.codec]}, {rate}</li>
-            <li class="verdict {clip.plan.quality}"><i aria-hidden="true"></i>{LOOK[clip.plan.quality]}</li>
+            {#if look}<li class="verdict {clip.plan.quality}"><i aria-hidden="true"></i>{look}</li>{/if}
           {/if}
         </ul>
         <p class="after">
