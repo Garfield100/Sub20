@@ -831,9 +831,12 @@ Whether trying quality 20 before aiming at the size should be on by default, and
 | Whole, over 20 MB as recorded | `h264_nvenc` | 2 of 16 | 0 |
 | The same, under 45 s | `libx264` | 4 of 11 | 2 |
 
-- **Under the mark on both, so it stays off by default.** A miss was stopped about 0.6 of the way through the clip (median, up to 30 s).
-- Whole recordings fill 20 MB at quality 20 in a median of 11 s.
-- **Where it fits it looks as good:** the lowest mean is 95.8 on `h264_nvenc` and 94.9 on `libx264`, at most 1.0 and 2.0 under today's.
+- **Off by default, because it mostly shrinks clips that already fit.** Of the cases above up to 30 s, 27 were under 20 MB as recorded (by average bitrate) and 31 over. 17 of the 19 smaller results on `h264_nvenc`, and 21 of the 27 on `libx264`, are from those 27.
+- **The mark itself is weak:** it was picked without the cost of a miss. Counting each recording once, `h264_nvenc` stays under it (40%) and `libx264` passes (56%).
+- **A miss is cheap,** but this is worked out, not timed, since no attempt was really stopped: about 1.3 s on `h264_nvenc` and 2.3 s on `libx264` (medians, up to 30 s; at most about 4 s).
+- **A middle way to test after 1.0:** try it only when the kept part is already under the limit. It would catch 21 of the 25 that fit on `h264_nvenc`, with 6 misses, but the rule was found in this data and needs other clips.
+- 16 of the 33 whole recordings go over 20 MB at quality 20 on `h264_nvenc`. They fill it in a median of 11 s.
+- **Where it fits it looks as good:** the lowest mean is 95.8 on `h264_nvenc` and 94.9 on `libx264`, at most 1.0 and 2.0 under today's. The 5th percentile falls by up to 5.8, and 3 of the 25 that fit on `h264_nvenc` are bigger than today's.
 
 **The slider,** on up to 8 s of 13 recordings, at most two from a folder. Mean VMAF, median and lowest clip:
 
@@ -847,11 +850,11 @@ Whether trying quality 20 before aiming at the size should be on by default, and
 | 40 | 80.3, 53.1 | 52.8, 34.5 |
 | 51 | 41.3, 23.4 | 17.6, 5.0 |
 
-- **Up to 24 every clip is at 92 or more, so a verdict could be given there.** From 28 the same number is fine on one clip and rough on another.
+- **Up to 24 every clip is at 92 or more.** A verdict there would still be wrong whenever the attempt misses, since the saved file then comes from the bitrate. From 28 the same number is fine on one clip and rough on another.
 
 **Today's verdict promises too much on fast clips.** Of the 63 recordings and trims up to 60 s on `h264_nvenc`, all said to look sharp or good, 12 score under 90, down to 50.2, all from five recordings: 7 of the 56 "sharp" and 5 of the 7 "good". The verdict counts bits per pixel and can't see how much moves.
 
-- **Not measured:** by eye, HEVC, VAAPI, other sizes and efforts.
+- **Not measured:** by eye (an agent looked at one frame of two low results: one plainly blocky, one fine), HEVC, VAAPI, other sizes and efforts, 24 or 28 as the default. 24 of the 33 recordings come from two folders.
 
 ## A trim that begins in a still
 
