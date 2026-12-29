@@ -69,6 +69,7 @@ Phases 0 and 1: [`docs/decisions/phase-0-1.md`](docs/decisions/phase-0-1.md). Ph
 - 2026-12-24: **The critique's last questions answered** (owner). **P6-T2 closes** as not tried on a real iPhone clip; a clip that fails becomes a bug report. **`docs/research/`** stays on the owner's computer, uncommitted. **`lightningcss` (MPL-2.0) is accepted** as a build tool, as axe-core is for the tests: Vite minifies the window's, Lite's and the site's CSS with it, and it is never shipped or edited. **Y4dd/Sub20#9** was answered on the pull request on 23 December: no features before 1.0, and changes asked for.
 - 2026-12-24: **Nothing lands without the reviewer's APPROVE** (owner), the Main Agent's own changes included, apart from `PLAN.md` and `docs/`. A question only the owner can answer goes in Open questions below with a recommended answer; the task waits on its own branch and other work goes on.
 - 2026-12-25: **Reddit's calendar changed** (owner): r/software moves to Wednesday 27 January (its rules), r/SideProject is added on 23 February, the look back moves to 4 March, and r/opensource is dropped (it bars projects made with AI). How to post there: `docs/launch/README.md`, "Posting on Reddit".
+- 2026-12-29: **Quality first is automatic, with no setting** (owner, on PR 9): when the part kept is already under the limit, try quality 20 first; otherwise go straight to the size. After 1.0, and after a check on more clips. The contributor was asked to make the change or hand it over. Figures: `record.md`, "A set quality first".
 
 ---
 
