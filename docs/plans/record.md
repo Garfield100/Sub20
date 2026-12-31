@@ -816,6 +816,46 @@ A retry that shrinks the file by under 5% is taken for the encoder's floor, and 
 - **The step costs size too:** the kept picture lands at 82 to 86% of the target in six of the eleven.
 - **The comparison is sound:** recordings C, D and E at 190 MB score 97.9 to 99.6 the same way, so the frames line up. VMAF scales the smaller picture up without sharpening; nobody has compared these by eye.
 
+### A set quality first (PR 9, Windows 11, 28 December 2026)
+
+Whether trying quality 20 before aiming at the size should be on by default, and what may be said of its picture. Same laptop, FFmpeg 9.0.2, H.264 at 20 MB.
+
+**How:** 33 of the owner's recordings (H.264 and AV1, 720p to 2560×1600, 30 and 60 fps, 3 to 169 s), whole and trimmed to 10, 20, 30 and 60 s from the middle, and a sample of clips already compressed once. Today's result comes from the engine; quality 20 is the same FFmpeg command with only the rate flags changed (`-rc vbr -cq 20 -b:v 0`, `-crf 20`). At the engine's bitrate the command gave a file of exactly the engine's size. The pull request's own code was read, not run. "Fits" means under 20 MB, or under the lower size `source_cap` gives. `libvmaf` against the source at its size, every fifth frame. The trims come from the same recordings, so the cases aren't independent.
+
+**Set before the run:** on by default if at least half of the recordings and trims up to 30 s fit and come out at least 20% smaller, within 2 VMAF points of today's.
+
+| Recordings | Encoder | Fit | Fit and 20% smaller |
+| --- | --- | --- | --- |
+| Whole and trimmed, up to 30 s | `h264_nvenc` | 25 of 58 | 19 (33%) |
+| The same | `libx264` | 38 of 58 | 27 (47%) |
+| Whole, over 20 MB as recorded | `h264_nvenc` | 2 of 16 | 0 |
+| The same, under 45 s | `libx264` | 4 of 11 | 2 |
+
+- **Off by default, because it mostly shrinks clips that already fit.** Of the cases above up to 30 s, 27 were under 20 MB as recorded (by average bitrate) and 31 over. 17 of the 19 smaller results on `h264_nvenc`, and 21 of the 27 on `libx264`, are from those 27.
+- **The mark itself is weak:** it was picked without the cost of a miss. Counting each recording once, `h264_nvenc` stays under it (40%) and `libx264` passes (56%).
+- **A miss is cheap,** but this is worked out, not timed, since no attempt was really stopped: about 1.3 s on `h264_nvenc` and 2.3 s on `libx264` (medians, up to 30 s; at most about 4 s).
+- **A middle way to test after 1.0:** try it only when the kept part is already under the limit. It would catch 21 of the 25 that fit on `h264_nvenc`, with 6 misses, but the rule was found in this data and needs other clips.
+- 16 of the 33 whole recordings go over 20 MB at quality 20 on `h264_nvenc`. They fill it in a median of 11 s.
+- **Where it fits it looks as good:** the lowest mean is 95.8 on `h264_nvenc` and 94.9 on `libx264`, at most 1.0 and 2.0 under today's. The 5th percentile falls by up to 5.8, and 3 of the 25 that fit on `h264_nvenc` are bigger than today's.
+
+**The slider,** on up to 8 s of 13 recordings, at most two from a folder. Mean VMAF, median and lowest clip:
+
+| Quality | `h264_nvenc` | `libx264` |
+| --- | --- | --- |
+| 16 | 98.3, 97.3 | 98.0, 97.0 |
+| 20 | 98.1, 97.3 | 97.2, 95.2 |
+| 24 | 97.4, 93.5 | 95.7, 92.0 |
+| 28 | 95.7, 85.7 | 92.1, 83.7 |
+| 32 | 93.3, 76.6 | 83.1, 69.1 |
+| 40 | 80.3, 53.1 | 52.8, 34.5 |
+| 51 | 41.3, 23.4 | 17.6, 5.0 |
+
+- **Up to 24 every clip is at 92 or more.** A verdict there would still be wrong whenever the attempt misses, since the saved file then comes from the bitrate. From 28 the same number is fine on one clip and rough on another.
+
+**Today's verdict promises too much on fast clips.** Of the 63 recordings and trims up to 60 s on `h264_nvenc`, all said to look sharp or good, 12 score under 90, down to 50.2, all from five recordings: 7 of the 56 "sharp" and 5 of the 7 "good". The verdict counts bits per pixel and can't see how much moves.
+
+- **Not measured:** by eye (an agent looked at one frame of two low results: one plainly blocky, one fine), HEVC, VAAPI, other sizes and efforts, 24 or 28 as the default. 24 of the 33 recordings come from two folders.
+
 ## A trim that begins in a still
 
 Built twice as side jobs on 23 December 2026, and neither landed. The first is `31eaa90` on the remote branch `lab/still-ci4`, the second `5623692` on `lab/few-ci`. Generated clips only. The side job's session measured the table; nobody has run it again.
